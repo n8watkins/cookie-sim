@@ -56,7 +56,7 @@ export class Game {
   begin(seed) { this.batch = newBatch(seed); this.food.reset(this.batch); for (const n of this.order) this.stations[n].begin(this.batch); }
   open() { this.go(this.order[0]); }
   /** Skip ahead: everything before `name` is left as if it had been played well. */
-  jump(name) { for (const n of this.order) { if (n === name) break; this.stations[n].settle(this.batch); } this.fade = 1; this.go(name); }
+  jump(name) { this._lit = false; for (const n of this.order) { if (n === name) break; this.stations[n].settle(this.batch); } this.fade = 1; this.go(name); }
   /** A tap on the next thing is how a scene ends. Decided on release, so the picture never moves under a finger. */
   _reach(f) { const s = this.at, n = s && s.next && this.stations[s.next]; if (!n || !s.ready || !n.grab) return false; const p = n.grab.pos, a = this.r.project(p, this.w, this.h), b = this.r.project(v3.mad(p, this.cam.right || [1, 0, 0], n.grab.r), this.w, this.h); return a[2] < 1 && Math.hypot(f.x - a[0], f.y - a[1]) < Math.max(34, Math.hypot(a[0] - b[0], a[1] - b[1])); }
   press(f) { this.reaching = this._reach(f); if (!this.reaching && this.at) this.at.down(f); }
@@ -67,13 +67,15 @@ export class Game {
   fadeOut(sec = 0.6, col = [0, 0, 0]) { this.fadeTo = 0; this.fadeRate = 1 / sec; this.fadeCol = col; } fadeIn(sec = 0.8) { this.fadeTo = 1; this.fadeRate = 1 / sec; }
 
   /** The sun and everything it touches. t: 0 afternoon .. 1 blue dusk */
-  setDay(t, opts = {}) { this.day = t; const d = this.room.setDay(t, opts); this.r.grade.tint = d.tint; this.dayEx = d.ex; return d; }
-  /** Re-photograph the room for reflections and bounce light. Costs a few milliseconds, so call it when something big changed. */
-  relight(pos, slot = 0) { this.r.captureEnv(slot, { pos: pos || v3.add(this.cam.shot ? this.cam.shot.at : [0, 0, 0], [0, 12, 8]), bounces: 2, windowInSH: 0.8 }); if (this.r.env.blend !== slot) this.r.env.blend = slot; }
+  setDay(t, opts = {}) { this.day = t; this.audio.room.day(t); const d = this.room.setDay(t, opts); this.r.grade.tint = d.tint; this.dayEx = d.ex; return d; }
+  /** Re-photograph the room for reflections and bounce light, and blend over to it. Costs a few milliseconds, so call it when something big changed (entering a scene, the fire catching), never every frame. */
+  relight(pos, now = false) { const e = this.r.env, slot = this._slot = this._slot ? 0 : 1; this.r.captureEnv(slot, { pos: pos || v3.add(this.cam.shot ? this.cam.shot.at : [0, 0, 0], [0, 12, 8]), bounces: 2, windowInSH: 0.8 }); if (now || !this._lit || this.noDraw) e.blend = slot; this._lit = true; }
   /** The two lights that can throw shadows. 0 is the sun (setDay owns it). 1 is whatever this scene needs: pass fields of a renderer light. */
   lamp(o) { const L = this.r.lights[1]; Object.assign(L, { spot: true, axis: [0, -1, 0], cosOuter: 0.6, color: [0, 0, 0], radius: 3, near: 4, far: 200, fov: 1.2, skipShadow: false }, o); return L; }
   /** The small white lamp under the hood. It never changes, whatever the day and the fire are doing. k: 0 off .. 1 on */
   hood(k = 1) { return this.lamp({ pos: [RANGE.x - 4, 50, 14], axis: [0.06, -1, -0.10], cosOuter: 0.55, color: [5200 * k, 5000 * k, 4600 * k], radius: 4.5, near: 8, far: 160, fov: 1.5 }); }
+  /** For people who listen to the page instead of looking at it. One plain sentence when something important changes. */
+  tell(text) { const e = document.getElementById('now'); if (e && e.textContent !== text) e.textContent = text; }
   onRelease() { this.audio.unlock(); } // browsers allow sound from the moment a finger lifts
 
   resize() { const w = this.canvas.clientWidth, h = this.canvas.clientHeight; if (!w || !h) return; this.w = w; this.h = h; this.cam.viewH = h; this.r.scale = this.scaleK; this.r.resize(w, h, Math.min(devicePixelRatio || 1, this.quality > 1 ? 2 : 1.5)); }
@@ -82,8 +84,8 @@ export class Game {
     dt = Math.min(dt, 0.1); this.t += dt; if (this.canvas.clientWidth !== this.w || this.canvas.clientHeight !== this.h || !this.r.t) this.resize();
     const s = this.at; this.finger.pump(dt); for (let i = 0; i < this.after.length; i++) if (this.after[i].t <= this.t) { const e = this.after.splice(i--, 1)[0]; e.fn(); }
     this.idleFor = this.finger.down ? 0 : this.idleFor + dt; if (this.at) this.at.t += dt; for (const n of this.order) this.stations[n].update(dt, this.stations[n] === this.at); if (this.at && !this.finger.down) this.at.idle(this.idleFor);
-    this.food.update(dt); this.cam.update(dt, this.finger.down && !(this.at && this.at.followCam)); this.fade += clamp(this.fadeTo - this.fade, -dt * this.fadeRate, dt * this.fadeRate); const G = this.r.grade; G.exposure = this.cam.exposure * this.exposure; G.fade = ease3(this.fade); G.fadeCol = this.fadeCol; this.audio.update(dt, this);
-    if (!this.noDraw) this.r.render(dt);
+    this.food.update(dt); this.cam.update(dt, this.finger.down && !(this.at && this.at.followCam)); this.fade += clamp(this.fadeTo - this.fade, -dt * this.fadeRate, dt * this.fadeRate); const e = this.r.env; if (e.blend !== this._slot && this._slot !== undefined) e.blend = clamp(e.blend + (this._slot ? dt : -dt) * 1.8, 0, 1); const G = this.r.grade; G.exposure = this.cam.exposure * this.exposure; G.fade = ease3(this.fade); G.fadeCol = this.fadeCol; this.audio.update(dt, this);
+    if (this.noDraw) this.r.viewU = null; else this.r.render(dt);
   }
   start() {
     let last = 0, acc = 0; const loop = now => { this.raf = requestAnimationFrame(loop); if (document.hidden) { last = 0; return; } const dt = last ? (now - last) / 1000 : 1 / 60; if (dt < 1 / (this.fpsCap + 8)) return; last = now; const t0 = performance.now(); this.frame(dt); this.govern(dt, performance.now() - t0); };

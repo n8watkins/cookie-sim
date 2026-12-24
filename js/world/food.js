@@ -69,6 +69,10 @@ export class Food {
     const b = this._ball(l); this.sim.addBall(b); this.shards.add(b, l.x, l.z, this.lumps.length);
     const e = { ...l, r: b.r, h: b.h, chunks: b.chunks, twin: new CookieTwin(b.r, b.h, this.f), i: this.lumps.length }; e.twin.T.forEach((_, i) => { if (e.twin.h[i] > 0) e.twin.T[i] = e.twin.Ts[i] = b.T; }); e.look = e.twin.look(); this.lumps.push(e); this.maxH = Math.max(this.maxH, b.h * 1.25); this._touch(); return e;
   }
+  /** Take lump i off the paper again, before baking. Returns its description, ready for hold() or add(). The others keep their places. */
+  unput(i) { const L = this.lumps.map(({ x, z, mass, seed, axis, squash, rough, chunks, pieces, T }) => ({ x, z, mass, seed, axis, squash, rough, chunks, pieces, T })), out = L.splice(i, 1)[0]; this.sim.reset(this.dough, this.batch.seed % 9973); this.shards.clear(); this.lumps = []; this.maxH = 0.5; for (const l of L) this.add(l); this._touch(); return out; }
+  /** A baked cookie leaves the tray (somebody is holding it) or comes back. Its grease stays on the paper. */
+  gone(i, on = true) { const l = this.lumps[i], o = ((i + 1) & 31) * 4; if (!l || !!l.gone === on) return; l.gone = on; const t = this.sim.lumpTab; if (on) { l._z = t[o + 2]; t[o + 2] = -1000; } else t[o + 2] = l._z; this.dirtyFine = this.dirtyWide = true; }
   _ball(l) { const b = makeBall(l.x || 0, l.z || 0, l.seed, { mass: l.mass, rough: l.rough ?? this.skin.look.crag }); if (l.chunks) b.chunks = l.chunks; if (l.axis != null) b.axis = l.axis; if (l.squash != null) b.squash = l.squash; b.T = l.T ?? this.f.T0; return b; }
 
   /** A second, spare patch of dough simulation. The hand uses it while there are lumps to carry; the turn uses it after that. */

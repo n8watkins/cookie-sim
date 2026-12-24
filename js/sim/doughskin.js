@@ -34,7 +34,7 @@ uniform vec4 uLump[32]; // centre when it landed, noise offset
 float slit(float d,float w){ return w>0.004?1.0-SS(w*0.22,w*0.58+0.012,d):0.0; }
 float lipOf(float d,float w){ return w>0.004?exp(-pow((d-w*0.75-0.03)/(0.040+w*0.5),2.0)):0.0; }
 void main(){
-  vec2 p=uRegion.xy+(uv-0.5)*uRegion.zw; vec2 u=p/uSize+0.5; int id=int(texelFetch(uE,clamp(ivec2(u/uSimPx),ivec2(0),textureSize(uE,0)-1),0).z+0.5); vec4 own=uLump[clamp(id,0,31)]; vec2 w=p-own.xy+own.zw; // w: this lump's own coordinates, so it looks the same in the hand, on the tray and in the mouth
+  vec2 p=uRegion.xy+(uv-0.5)*uRegion.zw; vec2 u=p/uSize+0.5; int id=int(texelFetch(uE,clamp(ivec2(u/uSimPx),ivec2(0),textureSize(uE,0)-1),0).z+0.5); vec4 own=uLump[clamp(id,0,31)]; if(own.z<-500.0){ oH=vec4(0); oC=vec4(0.70,0.62,0.45,0.6); oP=vec4(0); return; } vec2 w=p-own.xy+own.zw; // w: this lump's own coordinates, so it looks the same in the hand, on the tray and in the mouth
   float dj=bic(uDist,u).x; if(dj<=0.0){ bool far=true; for(int k=0;k<4;k++){ vec2 o=vec2(k==0?1:k==1?-1:0,k==2?1:k==3?-1:0)*uSimPx*2.0; if(textureLod(uS,u+o,0.0).x>0.0) far=false; } if(far){ oH=vec4(0); oC=vec4(0.70,0.62,0.45,0.6); oP=vec4(0); return; } }
   vec4 s=bic(uS,u); vec2 q=uSimPx*0.75; float hx=bic(uS,u+vec2(q.x,0)).x-bic(uS,u-vec2(q.x,0)).x,hz=bic(uS,u+vec2(0,q.y)).x-bic(uS,u-vec2(0,q.y)).x; vec2 gH=vec2(hx/(1.5*uSimPx.x*uSize.x),hz/(1.5*uSimPx.y*uSize.y)); float slp=length(gH);
   float thr=0.055+0.045*gn2(w*1.9+uSkin.w)+0.030*gn2(w*4.7); float de=(s.x-thr)/max(slp,0.16); float d2e=mix(de,max(dj-0.02,0.0),SS(0.25,0.6,dj)); if(de<=0.0&&dj<0.3){ oH=vec4(0); oC=vec4(0.70,0.62,0.45,0.6); oP=vec4(0); return; } d2e=max(d2e,0.0);

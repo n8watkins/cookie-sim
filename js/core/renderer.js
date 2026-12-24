@@ -90,7 +90,7 @@ export class Material {
   /**
    * name; frag: GLSL defining void surface(inout Surf s, in V v) plus any uniforms/functions
    * vert: optional GLSL defining void vertex(inout vec3 p, inout vec3 n) (object space)
-   * opts: { customDepth, alphaTest, blend:'alpha'|'add'|'premul', twoSided, noShadow, noEnv, defines, uniforms }
+   * opts: { customDepth, alphaTest, blend:'alpha'|'add'|'premul', refract (needs blend; samples uRefr), twoSided, noShadow, noEnv, unlit (only s.emit), world (GLSL void world(inout vec3 w, inout vec3 n)), defines, uniforms }
    */
   constructor(name, frag, opts = {}) {
     this.name = name; this.frag = frag; this.opts = opts; this.vert = opts.vert || ''; this.uniforms = opts.uniforms || {};
@@ -105,6 +105,7 @@ export class Material {
       if (this.opts.alphaTest) d.ALPHA_TEST = true;
       if (this.vert) d.VERTEX_HOOK = true;
       if (this.opts.world) d.WORLD_HOOK = true;
+      if (this.opts.unlit) d.UNLIT = true;
       if (passName === 'ENV') d.NO_ENVSPEC = true;
       const vs = VERT.replace('HOOK', () => (this.vert || '') + (this.opts.world || ''));
       p = this.programs[key] = new Program(`${this.name}/${passName}`, vs, FRAG_HEAD + this.frag + FRAG_MAIN, d);

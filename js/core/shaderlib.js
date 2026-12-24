@@ -201,6 +201,9 @@ void addLight(inout Lit o,in Surf s,vec3 V,vec3 L,vec3 E,float sh,float nv,vec3 
 }
 Lit shade(in Surf s,vec3 V,vec2 px){
   Lit o; o.direct=s.emit; o.indirect=vec3(0.0);
+  #ifdef UNLIT
+  return o;
+  #endif
   float nv=max(dot(s.N,V),1e-3); vec3 f0=mix(vec3(0.08*s.spec),s.albedo,s.metal); float a=max(s.rough*s.rough,0.0025);
   float ns=ign(px,F_jit.z);
   // key light (sun through the window, or the oven lamp)
