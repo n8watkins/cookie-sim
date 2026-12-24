@@ -48,6 +48,7 @@ export class Game {
     bakeSharedTextures(this.quality ? 96 : 64); this.room = buildRoom(this.r); this.cam = new CameraRig(this.r); if (this.reduced) this.cam.sway = 0; this.finger = new Finger(canvas, this); this.audio = new SilentAudio();
     this.stations = {}; this.order = []; this.at = null; this.t = 0; this.idleFor = 0; this.fade = 1; this.fadeTo = 1; this.fadeRate = 1; this.fadeCol = [0, 0, 0]; this.exposure = 1; this.fire = 0; this.day = 0; this.dayShown = -1; this.after = []; this.frameMs = 16; this.scaleK = 1; this.fpsCap = 60;
     this.range = buildRange(this.r); this.save = this.load(); this.hot = this.corner(); this.batch = newBatch(this.opts.seed ? +this.opts.seed : undefined); this.w = canvas.clientWidth; this.h = canvas.clientHeight; this.food = new Food(this); this.food.oven.hot = this.hot; this.hotK = 1;
+    this.pick = 0; this.hero = null; // the cookie in your hand: which one it was on the tray, and then the thing itself
     this.pan = new Pan(this); this.bowl = new Bowl(this); this.board = new Board(this);
   }
   load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }

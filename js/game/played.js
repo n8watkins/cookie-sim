@@ -15,6 +15,6 @@ export const WORLD = {
   day(g, b) { g.setDay(b.day); for (const l of g.food.lumps) l.twin.T.forEach((_, i) => { if (l.twin.h[i] > 0) l.twin.T[i] = l.twin.Ts[i] = 21 - 14 * b.chill; }); g.food.relook(); },
   door(g) { g.food.place(TRAY_IN); g.food.putIn(); g.range.setDoor(0); },
   glass(g, b) { while (g.food.time < b.pulled) g.food.tick(2); },
-  down(g, b) { g.food.takeOut(); g.food.place(TRAY); g.food.skin.bang = b.bang; for (let t = 0; t < b.waited; t += 2) g.food.tick(2); },
+  down(g, b) { g.food.takeOut(); g.food.place(TRAY); g.food.skin.bang = b.bang; for (let t = 0; t < b.waited; t += 2) g.food.tick(2); const lead = b.pieces.findIndex(p => p.lead); g.pick = Math.max(0, b.lumps.findIndex(l => l.pieces.some(p => p[0] === lead))); },
 };
 export function played(g, name, b) { if (MARKS[name]) MARKS[name](b); if (WORLD[name]) WORLD[name](g, b); }
