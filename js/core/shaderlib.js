@@ -212,7 +212,7 @@ Lit shade(in Surf s,vec3 V,vec2 px){
     vec3 L; float att=1.0;
     if(F_lPos[i].w>0.5){ vec3 d=F_lPos[i].xyz-s.P; float r2=dot(d,d); L=d/sqrt(r2); att=1.0/max(r2,16.0); if(F_lAxis[i].w>-1.5){ float ca=dot(-L,F_lAxis[i].xyz); att*=smoothstep(F_lAxis[i].w,mix(F_lAxis[i].w,1.0,0.45),ca); } }
     else { L=F_lPos[i].xyz; att=windowGobo(s.P,L); }
-    if(att<=0.0005) continue;
+    if(att*max(E.r,max(E.g,E.b))<=0.0005) continue;
     float sh=1.0;
     #ifndef NO_SHADOW
     vec3 bn=normalize(mix(s.N,s.Nd,0.5));
