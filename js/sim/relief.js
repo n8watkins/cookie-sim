@@ -37,6 +37,10 @@ Food foodAt(vec2 xz,float cm){ Food f; vec2 u=(xz-uRegionR.xy)/uBoxS.xz+0.5; flo
 #ifndef MAXS
 #define MAXS 72
 #endif
+#ifndef HAS_UNDER
+float under(vec2 xz){ return -1.0; }
+#endif
+#define SOLID(p,h) ((h)>0.004&&(p).y<=(h)&&(p).y>under((p).xz))
 bool march(vec3 o,vec3 d,float j,out vec3 hit){
   vec3 inv=1.0/(d+vec3(equal(d,vec3(0.0)))*1e-6); vec3 b0=vec3(uRegionR.x-uBoxS.x*0.5,0.004,uRegionR.y-uBoxS.z*0.5),b1=vec3(uRegionR.x+uBoxS.x*0.5,uBoxS.y,uRegionR.y+uBoxS.z*0.5); vec3 ta=(b0-o)*inv,tb=(b1-o)*inv; vec3 tn=min(ta,tb),tx=max(ta,tb); float t0=max(max(tn.x,tn.y),max(tn.z,0.0)),t1=min(tx.x,min(tx.y,tx.z)); if(t1<=t0) return false;
   #ifdef LENS
@@ -45,8 +49,8 @@ bool march(vec3 o,vec3 d,float j,out vec3 hit){
   float tex=uBoxS.w;
   #endif
   float hz=length(d.xz)*(t1-t0); float n=clamp(ceil(hz/(tex*2.2)),10.0,float(MAXS)); float dt=(t1-t0)/n; float tp=t0,t=t0+dt*j; bool ok=false;
-  for(int i=0;i<=MAXS;i++){ if(float(i)>n) break; vec3 p=o+d*min(t,t1); float h=hAt3(p); if(h>0.004&&p.y<=h){ ok=true; break; } tp=t; t+=dt; }
-  if(!ok) return false; float a=tp,b=min(t,t1); for(int i=0;i<6;i++){ float m=0.5*(a+b); vec3 p=o+d*m; float h=hAt3(p); if(h>0.004&&p.y<=h) b=m; else a=m; } hit=o+d*b; return true; }
+  for(int i=0;i<=MAXS;i++){ if(float(i)>n) break; vec3 p=o+d*min(t,t1); float h=hAt3(p); if(SOLID(p,h)){ ok=true; break; } tp=t; t+=dt; }
+  if(!ok) return false; float a=tp,b=min(t,t1); for(int i=0;i<6;i++){ float m=0.5*(a+b); vec3 p=o+d*m; float h=hAt3(p); if(SOLID(p,h)) b=m; else a=m; } hit=o+d*b; return true; }
 // a second, finer look toward the light so chips and crack walls shade each other
 float reliefShadow(vec3 p,vec3 l,float soft,float j){ if(l.y<=0.02) return 1.0; float v=1.0; float reach=min(1.5,(uBoxS.y-p.y)/l.y); const int N=14; for(int i=0;i<N;i++){ float t=reach*(float(i)+0.35+0.65*j)/float(N); t*=t/reach*0.85+0.15; vec3 q=p+l*t; float dh=q.y-hAt3(q); v=min(v,0.5+0.5*dh/(soft*t+0.006)); if(v<=0.0) return 0.0; } v=clamp(v,0.0,1.0); return v*v*(3.0-2.0*v); }
 #ifndef PASS_SHADOW
@@ -89,9 +93,10 @@ void surface(inout Surf s,in V v){
   #endif
 }`;
 
+/** opts.under: GLSL float under(vec2 xz), the underside: nothing is solid below it (food standing in a bowl). */
 /** extra: GLSL that defines void foodShade(inout Surf s, vec2 xz, vec4 colour, vec4 props, vec4 normal, vec3 localPos). props = (scatter, wet coat, chocolate, baked). */
 export function reliefMaterial(name, extra = '', opts = {}) {
   const frag = extra ? RELIEF_FRAG.replace('/*FOOD_SHADE*/', () => '#define HAS_FOOD_SHADE\n' + extra) : RELIEF_FRAG;
-  return new Material(name, frag, { customDepth: true, cullFront: true, noEnv: true, ...opts });
+  return new Material(name, opts.under ? '#define HAS_UNDER\n' + opts.under + '\n' + frag : frag, { customDepth: true, cullFront: true, noEnv: true, ...opts });
 }
 export const reliefBox = (w, h, d, cx = 0, cz = 0) => box([cx - w / 2, 0, cz - d / 2], [cx + w / 2, h, cz + d / 2]).build();

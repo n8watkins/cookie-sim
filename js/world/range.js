@@ -8,10 +8,10 @@ import { RANGE, RING, REST, KNOB, OVEN, PAN_Y } from './layout.js';
 export const ENAMEL = `
 uniform vec3 uCol; uniform float uSpeck,uWear;
 void surface(inout Surf s,in V v){ // vitreous enamel: glass on iron. Slight orange peel, a few pinholes, iron at the worn edges
-  vec3 p=v.O; vec4 a=N3(p*0.055+0.2),b=N3(p*0.21+0.6); float sp=smoothstep(0.10,0.045,N3(p*0.42+0.3).b)*uSpeck; s.albedo=mix(uCol*(0.94+0.12*a.r),vec3(0.62,0.60,0.55),sp); s.rough=0.13+0.05*b.r+0.08*smoothstep(0.55,0.8,a.g); s.spec=0.55;
+  vec3 p=v.O; vec4 a=N3(p*0.055+0.2),b=N3(p*0.21+0.6); float sp=smoothstep(0.10,0.045,N3(p*0.42+0.3).b)*uSpeck; s.albedo=mix(uCol*(0.94+0.12*a.r),vec3(0.62,0.60,0.55),sp); float wipe=N3(vec3(p.x*0.012+0.02*p.z,p.y*0.03,p.z*0.075)+0.3).r; s.rough=0.105+0.030*wipe+0.012*(b.r-0.5); s.spec=0.55;
   vec2 e=vec2(0.12,0.0); vec3 g=vec3(N3((p+e.xyy)*0.12).r-N3((p-e.xyy)*0.12).r,N3((p+e.yxy)*0.12).r-N3((p-e.yxy)*0.12).r,N3((p+e.yyx)*0.12).r-N3((p-e.yyx)*0.12).r); s.N=normalize(v.N-g*0.035); s.Nd=v.N;
   float w=smoothstep(0.80,0.96,uWear*v.aux.x+0.35*(b.g-0.5)+0.2*(a.r-0.5)); s.albedo=mix(s.albedo,vec3(0.045,0.035,0.030),w); s.rough=mix(s.rough,0.62,w); s.metal=w*0.6; }`;
-export const IRON = `void surface(inout Surf s,in V v){ vec3 p=v.O; float a=N3(p*0.5).g,b=N3(p*1.7).r; s.albedo=vec3(0.028,0.026,0.025)*(0.8+0.6*a); s.rough=0.55+0.25*(b-0.5); s.metal=0.35; vec2 e=vec2(0.03,0.0); vec3 g=vec3(N3((p+e.xyy)*1.1).g-N3((p-e.xyy)*1.1).g,N3((p+e.yxy)*1.1).g-N3((p-e.yxy)*1.1).g,N3((p+e.yyx)*1.1).g-N3((p-e.yyx)*1.1).g); s.N=normalize(v.N-g*0.9); s.Nd=v.N; }`;
+export const IRON = `void surface(inout Surf s,in V v){ vec3 p=v.O; float a=N3(p*0.5).g,b=N3(p*1.7).r; float wear=N3(p*0.07+0.4).r; s.albedo=vec3(0.020,0.0185,0.018)*(0.8+0.5*a); s.rough=0.50+0.12*(b-0.5)-0.10*wear; s.metal=0.30; vec2 e=vec2(0.03,0.0); vec3 g=vec3(N3((p+e.xyy)*1.1).g-N3((p-e.xyy)*1.1).g,N3((p+e.yxy)*1.1).g-N3((p-e.yxy)*1.1).g,N3((p+e.yyx)*1.1).g-N3((p-e.yyx)*1.1).g); s.N=normalize(v.N-g*0.30); s.Nd=v.N; }`;
 export const BRASS = `uniform vec3 uTone; void surface(inout Surf s,in V v){ vec3 p=v.O; vec4 a=N3(p*0.16+0.4),b=N3(p*0.9); float t=smoothstep(0.35,0.75,a.r+0.4*(b.g-0.5)); s.albedo=mix(uTone,uTone*vec3(0.42,0.34,0.30),t*0.7); s.metal=1.0; s.rough=0.24+0.22*t+0.12*(b.r-0.5); s.Nd=v.N; }`;
 const CAVITY = `
 uniform float uHeat;

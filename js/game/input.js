@@ -10,9 +10,9 @@ export class Finger {
     const end = e => { if (e.pointerId !== this.id) return; this.id = null; const [x, y] = at(e); this._q.push(['up', x, y, e.timeStamp]); this.g.onRelease && this.g.onRelease(); };
     el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end); el.addEventListener('lostpointercapture', e => { if (e.pointerId === this.id) end(e); });
     el.addEventListener('contextmenu', e => e.preventDefault()); el.addEventListener('touchstart', e => e.preventDefault(), { passive: false }); el.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
-    // keyboard: arrows move a virtual finger, space or enter presses it
-    addEventListener('keydown', e => { if (e.repeat && !e.key.startsWith('Arrow')) return; if (e.key.startsWith('Arrow') || e.key === ' ' || e.key === 'Enter') { this.keys.add(e.key); if (e.key === ' ' || e.key === 'Enter') { if (!this.down) { const c = this.g.keyFocus ? this.g.keyFocus() : null; if (c) { this.x = c[0]; this.y = c[1]; } this._q.push(['down', this.x, this.y, e.timeStamp]); } } e.preventDefault(); } });
-    addEventListener('keyup', e => { this.keys.delete(e.key); if (e.key === ' ' || e.key === 'Enter') { if (this.down) this._q.push(['up', this.x, this.y, e.timeStamp]); this.g.onRelease && this.g.onRelease(); } });
+    // keyboard: arrows move a virtual finger, space presses it, enter reaches for the next thing
+    addEventListener('keydown', e => { if (e.repeat && !e.key.startsWith('Arrow')) return; if (e.key === 'Shift') this.keys.add(e.key); if (e.key === 'Enter') { this.g.onNext && this.g.onNext(); e.preventDefault(); } if (e.key.startsWith('Arrow') || e.key === ' ') { this.keys.add(e.key); if (e.key === ' ') { if (!this.down) { const c = this.g.keyFocus ? this.g.keyFocus() : null; if (c) { this.x = c[0]; this.y = c[1]; } this._q.push(['down', this.x, this.y, e.timeStamp]); } } e.preventDefault(); } });
+    addEventListener('keyup', e => { this.keys.delete(e.key); if (e.key === ' ') { if (this.down) this._q.push(['up', this.x, this.y, e.timeStamp]); this.g.onRelease && this.g.onRelease(); } });
     addEventListener('blur', () => { this.keys.clear(); if (this.down) { this.id = null; this._q.push(['up', this.x, this.y, performance.now()]); } });
   }
   /** Test hook: queue an event as if a person had done it. */

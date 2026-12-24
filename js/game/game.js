@@ -8,6 +8,9 @@ import { clamp, lerp, smooth, v3, damp, rng } from '../core/mathx.js';
 import { buildRoom, dayAt } from '../world/room.js';
 import { buildRange } from '../world/range.js';
 import { Food } from '../world/food.js';
+import { Pan } from '../world/pan.js';
+import { Bowl } from '../world/bowl.js';
+import { Board } from '../world/board.js';
 import { RANGE } from '../world/layout.js';
 import { CameraRig } from './camera.js';
 import { Finger } from './input.js';
@@ -21,7 +24,8 @@ const KEY = 'when-it-goes-quiet';
  * and where the thing you reach for to start it is (grab).
  */
 export class Station {
-  constructor(g) { this.g = g; this.items = []; this.t = 0; this.ready = false; this.grab = null; } // grab: {pos: [x, y, z], r: cm}
+  constructor(g) { this.g = g; this.items = []; this.t = 0; this.ready = false; this.grab = null; this.handle = null; this.about = ''; }
+  // grab: {pos: [x, y, z], r: cm}. handle: where a finger would naturally start ([x, y, z], or a function), for the keyboard and for hints. about: one sentence for people who cannot see it
   /** Add a drawable that belongs to this scene. */
   add(item) { this.items.push(item); this.g.r.add(item); return item; }
   show(on) { for (const i of this.items) i.visible = on; }
@@ -44,6 +48,7 @@ export class Game {
     bakeSharedTextures(this.quality ? 96 : 64); this.room = buildRoom(this.r); this.cam = new CameraRig(this.r); if (this.reduced) this.cam.sway = 0; this.finger = new Finger(canvas, this); this.audio = new SilentAudio();
     this.stations = {}; this.order = []; this.at = null; this.t = 0; this.idleFor = 0; this.fade = 1; this.fadeTo = 1; this.fadeRate = 1; this.fadeCol = [0, 0, 0]; this.exposure = 1; this.fire = 0; this.day = 0; this.dayShown = -1; this.after = []; this.frameMs = 16; this.scaleK = 1; this.fpsCap = 60;
     this.range = buildRange(this.r); this.save = this.load(); this.hot = this.corner(); this.batch = newBatch(this.opts.seed ? +this.opts.seed : undefined); this.w = canvas.clientWidth; this.h = canvas.clientHeight; this.food = new Food(this); this.food.oven.hot = this.hot; this.hotK = 1;
+    this.pan = new Pan(this); this.bowl = new Bowl(this); this.board = new Board(this);
   }
   load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }
   /** Every oven has a hot corner. This one is dealt on the first visit and kept for good. */
@@ -52,7 +57,7 @@ export class Game {
   add(name, station) { this.stations[name] = station; this.order.push(name); station.name = name; station.build(); return station; }
 
   /** Hand the finger to another station. Transitions are focus pulls: the new station only sets a new shot. */
-  go(name) { const prev = this.at, next = this.stations[name]; if (!next) throw new Error('no station ' + name); if (prev) prev.leave(name); this.at = next; next.t = 0; this.idleFor = 0; this.finger.travel = 0; next.enter(prev ? prev.name : null); this.onStation && this.onStation(name); return next; }
+  go(name) { const prev = this.at, next = this.stations[name]; if (!next) throw new Error('no station ' + name); if (prev) prev.leave(name); this.at = next; next.t = 0; this.idleFor = 0; this.finger.travel = 0; next.enter(prev ? prev.name : null); if (next.about) this.tell(next.about); this.onStation && this.onStation(name); return next; }
   begin(seed) { this.batch = newBatch(seed); this.food.reset(this.batch); for (const n of this.order) this.stations[n].begin(this.batch); }
   open() { this.go(this.order[0]); }
   /** Skip ahead: everything before `name` is left as if it had been played well. */
@@ -62,6 +67,11 @@ export class Game {
   press(f) { this.reaching = this._reach(f); if (!this.reaching && this.at) this.at.down(f); }
   slide(f, dx, dy) { if (this.reaching) { if (f.travel < 14) return; this.reaching = false; this.at.down(f); } if (this.at) this.at.move(f, dx, dy); }
   lift(f) { if (this.reaching) { this.reaching = false; this.go(this.at.next); } else if (this.at) this.at.up(f); }
+  /** Keyboard: where the virtual finger goes down, and Enter to reach for the next thing. */
+  keyFocus() { const s = this.at, h = s && (typeof s.handle === 'function' ? s.handle() : s.handle) || (this.cam.shot && this.cam.shot.at); if (!h) return null; const q = this.r.project(h, this.w, this.h); return [clamp(q[0], 8, this.w - 8), clamp(q[1], 8, this.h - 8)]; }
+  onNext() { const s = this.at; if (s && s.ready && s.next && !this.finger.down) this.go(s.next); }
+  /** A tick you can feel, on phones that have one. */
+  buzz(ms = 8) { try { if (this.finger.touch && !this.reduced) navigator.vibrate?.(ms); } catch {} }
   /** Do something after a while, in game time (stops while the page is hidden). */
   in(sec, fn) { const e = { t: this.t + sec, fn }; this.after.push(e); return () => { const i = this.after.indexOf(e); if (i >= 0) this.after.splice(i, 1); }; }
   fadeOut(sec = 0.6, col = [0, 0, 0]) { this.fadeTo = 0; this.fadeRate = 1 / sec; this.fadeCol = col; } fadeIn(sec = 0.8) { this.fadeTo = 1; this.fadeRate = 1 / sec; }

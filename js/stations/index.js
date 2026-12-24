@@ -1,6 +1,6 @@
 // index.js: the evening in order. Each scene lives in its own file; this is the only place that knows them all.
 const ORDER = [['knob', 'Knob'], ['pan', 'Pan'], ['tide', 'Tide'], ['slab', 'Slab'], ['fold', 'Fold'], ['lumps', 'Lumps'], ['day', 'Day'], ['door', 'Door'], ['glass', 'Glass'], ['down', 'Down'], ['break', 'Break'], ['turn', 'Turn'], ['off', 'Off']];
-const FILE = { knob: 'knob', off: 'knob', pan: 'pan', tide: 'bowl', fold: 'bowl', slab: 'slab', lumps: 'lumps', day: 'lumps', door: 'oven', glass: 'oven', down: 'oven', break: 'hero', turn: 'hero' };
+const FILE = { knob: 'knob', off: 'knob', pan: 'pan', tide: 'tide', slab: 'slab', fold: 'fold', lumps: 'lumps', day: 'lumps', door: 'oven', glass: 'oven', down: 'oven', break: 'hero', turn: 'turn' };
 import { Station } from '../game/game.js';
 import { TRAY, TRAY_IN, BOWL, BOARD, RING, KNOB } from '../world/layout.js';
 // where to look while a scene is still unwritten

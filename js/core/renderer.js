@@ -344,7 +344,8 @@ export class Renderer {
       this._unbindShadow(i);
       this._writeView({ view, proj, vp: l._vp, inv: m4.inv(l._vp), eye, dir, ortho: !l.spot, w: this.shadowSize, h: this.shadowSize, pass: 1 });
       gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2);
-      for (const it of this.items) if (it.visible && it.shadow && !(it.noShadowFrom === i)) this._draw(it, 'SHADOW');
+      const tk = l.spot ? Math.tan(l.fov / 2) : 0, lit = it => { const b = it.bound; if (!b) return true; const p = m4.point(view, b), z = -p[2], R = (l.spot ? Math.max(z, 0) * tk : l.extent) + b[3] * (l.spot ? 1.5 : 1); return Math.abs(p[0]) < R && Math.abs(p[1]) < R && z + b[3] > near && z - b[3] < far; };
+      for (const it of this.items) if (it.visible && it.shadow && !(it.noShadowFrom === i) && lit(it)) this._draw(it, 'SHADOW');
       gl.disable(gl.POLYGON_OFFSET_FILL);
     });
     gl.colorMask(true, true, true, true); bindGlobals();
