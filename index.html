@@ -12,12 +12,13 @@ html,body{margin:0;height:100%;background:#050403;overflow:hidden;overscroll-beh
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none;cursor:none}
 #glint{position:fixed;left:0;top:0;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;pointer-events:none;opacity:0;transition:opacity .25s;background:radial-gradient(circle,rgba(255,244,222,.95) 0,rgba(255,226,170,.55) 28%,rgba(255,206,130,.16) 55%,transparent 72%);mix-blend-mode:screen}
 #say{position:fixed;inset:0;display:none;align-items:center;justify-content:center;text-align:center;color:#d9c9ae;font:400 17px/1.5 Georgia,serif;padding:32px}
+#ember{position:fixed;left:50%;top:50%;width:10px;height:10px;margin:-5px;border-radius:50%;background:#ff9a4a;box-shadow:0 0 22px 7px rgba(255,120,40,.35);animation:e 2.4s ease-in-out infinite}@keyframes e{0%,100%{opacity:.18}50%{opacity:.75}}@media (prefers-reduced-motion:reduce){#ember{animation:none;opacity:.5}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 </style>
 </head>
 <body>
-<canvas id="c" tabindex="0" aria-label="A kitchen at the end of an afternoon. Drag to use whatever is in focus; arrow keys and space work too."></canvas>
-<div id="glint"></div><div id="say" role="alert"></div><p class="sr" id="now" aria-live="polite"></p>
+<canvas id="c" tabindex="0" aria-label="A kitchen at the end of an afternoon. Drag to use whatever is in focus; arrow keys and space work too, Enter reaches for the next thing, M is mute."></canvas>
+<div id="ember" role="status" aria-label="Loading"></div><div id="glint"></div><div id="say" role="alert"></div><p class="sr" id="now" aria-live="polite"></p>
 <script type="module" src="./js/main.js"></script>
 </body>
 </html>
