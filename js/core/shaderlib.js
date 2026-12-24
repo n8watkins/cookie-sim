@@ -19,7 +19,7 @@ export const FRAME_FIELDS = [
   ['env', 'vec4'],        // x: blend A->B, y: intensity, z: max lod, w: near-field ambient floor
   ['envPos', 'vec4'],     // capture position (parallax correction), w: 1 = correct
   ['envMin', 'vec4'], ['envMax', 'vec4'],
-  ['win', 'vec4'],        // window plane for the light gobo: x = plane coord along axis, y = half width, z = half height, w = enabled
+  ['win', 'vec4'],        // window for the light gobo: x = spacing of the upright bars (0: one in the middle), y = half width, z = half height, w = enabled
   ['winC', 'vec4'],       // window centre xyz, w: axis (0 = plane faces +x/-x, 1 = plane faces z)
   ['misc', 'vec4'],       // x: quality 0..2, y: pass (0 main, 1 shadow, 2 env capture), z: warmth, w: exposure
 ];
@@ -134,8 +134,8 @@ float windowGobo(vec3 P,vec3 L){
   vec3 H=P+L*t; vec2 q=(zf?vec2(H.x-C.x,H.y-C.y):vec2(H.z-C.z,H.y-C.y));
   float pen=max(0.25,t*F_lCol[0].w*1.1);
   vec2 e=smoothstep(vec2(-pen),vec2(pen),F_win.yz-abs(q)); float g=e.x*e.y;
-  float mx=abs(q.x); float mw=1.6; g*=1.0-(1.0-smoothstep(mw-pen,mw+pen,mx))*0.92*min(1.0,2.0*mw/pen*0.5+0.35);
-  float my=abs(q.y-F_win.z*0.15); g*=1.0-(1.0-smoothstep(mw*0.8-pen,mw*0.8+pen,my))*0.92*min(1.0,2.0*mw/pen*0.5+0.35);
+  float pitch=F_win.x>0.5?F_win.x:1e4; float mx=abs(q.x-pitch*(floor(q.x/pitch)+0.5)); mx=F_win.x>0.5?pitch*0.5-mx:abs(q.x); float mw=1.5; g*=1.0-(1.0-smoothstep(mw-pen,mw+pen,mx))*0.92*min(1.0,2.0*mw/pen*0.5+0.35);
+  float my=abs(q.y-F_win.z*0.22); g*=1.0-(1.0-smoothstep(mw*0.7-pen,mw*0.7+pen,my))*0.92*min(1.0,2.0*mw/pen*0.5+0.35);
   return g;
 }
 `);

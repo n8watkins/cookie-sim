@@ -184,9 +184,11 @@ void main(){ vec3 s=vec3(0); float w=0.0; float cm=0.0,cn=1e9; for(int i=0;i<4;i
 const BOKEH_FS = `
 uniform sampler2D uHalf; uniform vec4 uRes; uniform vec4 uLens; uniform float uSeed; out vec4 o;
 float hsh(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(0.06711056,0.00583715)))); }
-void main(){ vec4 c=textureLod(uHalf,uv,0.0); float cs=abs(c.a)*0.5; vec3 col=c.rgb; float tot=1.0; float r=RADS; float ang=hsh(gl_FragCoord.xy+uSeed)*6.28; float R=uLens.z*0.5; float cov=0.0,covw=0.0;
+void main(){ vec4 c=textureLod(uHalf,uv,0.0); float cs=abs(c.a)*0.5; vec3 col=c.rgb; float tot=1.0; float r=RADS; float ang=uSeed; float R=uLens.z*0.5; float cov=0.0,covw=0.0;
   for(int i=0;i<TAPS;i++){ if(r>R) break; ang+=2.39996323; vec2 u=uv+vec2(cos(ang),sin(ang))*uRes.zw*r; vec4 s=textureLod(uHalf,u,0.0); float ss=abs(s.a)*0.5; if(s.a>c.a) ss=min(ss,cs*2.0); float m=smoothstep(r-0.75,r+0.75,ss); col+=mix(col/tot,s.rgb,m); tot+=1.0; if(s.a<0.0){ cov+=m; } covw+=1.0; r+=RADS/r; }
   float near=clamp(cov/max(covw,1.0)*2.2,0.0,1.0); o=vec4(col/tot,max(smoothstep(0.4,1.6,cs*2.0)*step(0.0,c.a),max(near,c.a<0.0?smoothstep(0.4,1.6,cs*2.0):0.0))); }`;
+
+const BOKFILL_FS = `uniform sampler2D uSrc; uniform vec4 uRes; out vec4 o; void main(){ vec4 s=vec4(0); float w=0.0; for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec4 c=textureLod(uSrc,uv+vec2(i,j)*uRes.zw,0.0); float k=(i==0?2.0:1.0)*(j==0?2.0:1.0); s+=c*k; w+=k; } o=s/w; }`;
 
 const DOWN_FS = `
 uniform sampler2D uSrc; uniform vec4 uRes; uniform float uFirst; out vec4 o; vec3 S(vec2 d){ return min(textureLod(uSrc,uv+d*uRes.zw,0.0).rgb,vec3(80.0)); }
@@ -252,7 +254,7 @@ export class Renderer {
     this.shadowTex = [0, 1].map(() => tex2D(n, n, 'depth32f', { filter: 'nearest' }));
     this.shadowFbo = this.shadowTex.map(t => fbo({ depth: t })); this.shadowSize = n;
     setGlobalTexture('uShadow0', 0, this.shadowTex[0]); setGlobalTexture('uShadow1', 1, this.shadowTex[1]);
-    this.envSize = 128; this.envLevels = 6;
+    this.envSize = opts.envSize || 128; this.envLevels = this.envSize >= 128 ? 6 : 5;
     this.envCubes = [0, 1].map(() => texCube(this.envSize, 'rgba16f', this.envLevels));
     this.envFbos = this.envCubes.map(c => Array.from({ length: this.envLevels }, (_, l) => Array.from({ length: 6 }, (_, f) => fbo({ color: [{ tex: c, level: l, face: f }] }))));
     setGlobalTexture('uEnvA', 2, this.envCubes[0]); setGlobalTexture('uEnvB', 3, this.envCubes[1]);
@@ -265,7 +267,7 @@ export class Renderer {
     this.p = {
       ao: fullProgram('ao', AO_FS), aoBlur: fullProgram('aoBlur', AOBLUR_FS), combine: fullProgram('combine', COMBINE_FS), taa: fullProgram('taa', TAA_FS),
       coc: fullProgram('coc', COCDOWN_FS), bokeh: fullProgram('bokeh', BOKEH_FS, this.quality >= 2 ? { TAPS: 96, RADS: '1.3' } : { TAPS: 48, RADS: '2.2' }),
-      down: fullProgram('down', DOWN_FS), up: fullProgram('up', UP_FS), final: fullProgram('final', FINAL_FS), prefilter: fullProgram('prefilter', PREFILTER_FS),
+      bokFill: fullProgram('bokfill', BOKFILL_FS), down: fullProgram('down', DOWN_FS), up: fullProgram('up', UP_FS), final: fullProgram('final', FINAL_FS), prefilter: fullProgram('prefilter', PREFILTER_FS),
       copy: fullProgram('copy', 'uniform sampler2D uSrc; out vec4 o; void main(){ o=textureLod(uSrc,uv,0.0); }'),
     };
     this.stats = { draws: 0, tris: 0 };
@@ -291,7 +293,7 @@ export class Renderer {
     t.lin = tex2D(rw, rh, 'r16f', { filter: 'nearest' }); 
     t.h0 = tex2D(ow, oh, 'rgba16f'); t.h1 = tex2D(ow, oh, 'rgba16f'); f.h0 = fbo({ color: [t.h0] }); f.h1 = fbo({ color: [t.h1] });
     const hw = Math.max(1, ow >> 1), hh = Math.max(1, oh >> 1);
-    t.half = tex2D(hw, hh, 'rgba16f'); t.bok = tex2D(hw, hh, 'rgba16f'); f.half = fbo({ color: [t.half] }); f.bok = fbo({ color: [t.bok] });
+    t.half = tex2D(hw, hh, 'rgba16f'); t.bok = tex2D(hw, hh, 'rgba16f'); t.bok2 = tex2D(hw, hh, 'rgba16f'); f.half = fbo({ color: [t.half] }); f.bok = fbo({ color: [t.bok] }); f.bok2 = fbo({ color: [t.bok2] });
     this.bloom = []; let bw = hw, bh = hh; for (let i = 0; i < 6 && Math.min(bw, bh) > 4; i++) { bw = Math.max(1, bw >> 1); bh = Math.max(1, bh >> 1); const a = tex2D(bw, bh, 'r11g11b10f'), b = tex2D(bw, bh, 'r11g11b10f'); this.bloom.push({ a, b, fa: fbo({ color: [a] }), fb: fbo({ color: [b] }) }); }
   }
   freeTargets() { if (!this.t) return; Object.values(this.t).forEach(freeTex); Object.values(this.f).forEach(freeFbo); this.bloom.forEach(l => { freeTex(l.a); freeTex(l.b); freeFbo(l.fa); freeFbo(l.fb); }); this.t = null; }
@@ -304,7 +306,7 @@ export class Renderer {
     this.points.forEach((p, i) => { u.set('pPos', [...p.pos, p.radius], i); u.set('pCol', [...p.color, 0], i); });
     for (let i = 0; i < 9; i++) u.set('sh', [this.sh[i * 4], this.sh[i * 4 + 1], this.sh[i * 4 + 2], 0], i);
     const e = this.env; u.set('env', [e.blend, e.intensity, this.envLevels - 1, e.floor]); u.set('envPos', [...e.pos, e.correct ? 1 : 0]); u.set('envMin', [...e.min, 0]); u.set('envMax', [...e.max, 0]);
-    const w = this.window; u.set('win', [0, w.halfW, w.halfH, w.enabled ? 1 : 0]); u.set('winC', [...w.center, w.axis]);
+    const w = this.window; u.set('win', [w.pitch || 0, w.halfW, w.halfH, w.enabled ? 1 : 0]); u.set('winC', [...w.center, w.axis]);
     u.set('misc', [this.quality, v.pass || 0, 0, this.grade.exposure]); u.upload();
   }
   mixSH() { const b = this.env.blend; for (let i = 0; i < 36; i++) this.sh[i] = this.shA[i] * (1 - b) + this.shB[i] * b; }
@@ -417,12 +419,12 @@ export class Renderer {
     // lens: circle of confusion in output pixels
     const dof = c.aperture > 0; const fpx = this.oh / (2 * Math.tan(c.fov / 2)); const maxC = Math.min(44, this.oh * 0.035); const cocK = c.aperture * fpx / Math.max(1, c.focus);
     const lens = [cocK, c.focus, maxC, 0];
-    if (dof) { pass(this.p.coc, f.half, { ...du, uCol: outT, uDepth: t.depth, uOut: ro, uLens: lens }); pass(this.p.bokeh, f.bok, { uHalf: t.half, uRes: [t.half.w, t.half.h, 1 / t.half.w, 1 / t.half.h], uLens: lens, uSeed: 0 }); }
+    if (dof) { pass(this.p.coc, f.half, { ...du, uCol: outT, uDepth: t.depth, uOut: ro, uLens: lens }); pass(this.p.bokeh, f.bok, { uHalf: t.half, uRes: [t.half.w, t.half.h, 1 / t.half.w, 1 / t.half.h], uLens: lens, uSeed: 0.7 }); pass(this.p.bokFill, f.bok2, { uSrc: t.bok, uRes: [t.bok.w, t.bok.h, 1 / t.bok.w, 1 / t.bok.h] }); }
     // bloom pyramid
     let src = outT, sw = this.ow, sh = this.oh; this.bloom.forEach((l, i) => { pass(this.p.down, l.fa, { uSrc: src, uRes: [sw, sh, 1 / sw, 1 / sh], uFirst: i ? 0 : 1 }); src = l.a; sw = l.a.w; sh = l.a.h; });
     const L = this.bloom; for (let i = L.length - 2; i >= 0; i--) { const s = i === L.length - 2 ? L[i + 1].a : L[i + 1].b; pass(this.p.up, L[i].fb, { uSrc: s, uRes: [s.w, s.h, 1 / s.w, 1 / s.h] }); bindFbo(L[i].fb); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); this.p.copy.use().set({ uSrc: L[i].a }); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.BLEND); }
     const g = this.grade, norm = 1 / Math.max(1, L.length); 
-    pass(this.p.final, this.finalTarget || null, { uSharp: outT, uBlur: t.bok, uBloom: L[0].b, uBloomWide: L[Math.min(2, L.length - 2)].b, uOut: ro, uGrade: [g.exposure, g.bloom, g.vignette, g.grain], uGrade2: [g.chroma, g.sharpen, g.saturation, g.contrast], uTint: g.tint, uTime: this.time, uFade: g.fade, uFadeCol: g.fadeCol, uDof: dof ? 1 : 0, uBloomNorm: norm }, this.ow, this.oh);
+    pass(this.p.final, this.finalTarget || null, { uSharp: outT, uBlur: t.bok2, uBloom: L[0].b, uBloomWide: L[Math.min(2, L.length - 2)].b, uOut: ro, uGrade: [g.exposure, g.bloom, g.vignette, g.grain], uGrade2: [g.chroma, g.sharpen, g.saturation, g.contrast], uTint: g.tint, uTime: this.time, uFade: g.fade, uFadeCol: g.fadeCol, uDof: dof ? 1 : 0, uBloomNorm: norm }, this.ow, this.oh);
   }
   /** Pointer position in CSS pixels (relative to canvas) -> world ray */
   ray(x, y, w, h) { const nx = x / w * 2 - 1, ny = 1 - y / h * 2; const inv = (this.viewU || this._viewNow()).inv; const a = m4.point(inv, [nx, ny, -1]), b = m4.point(inv, [nx, ny, 1]); return { o: a, d: v3.norm(v3.sub(b, a)) }; }

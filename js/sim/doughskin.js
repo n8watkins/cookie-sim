@@ -1,81 +1,90 @@
 // doughskin.js: turns simulation state into a surface you want to touch.
-// Runs in texture space (once per change, not per screen pixel), so it can afford real detail.
+// Runs in texture space (once per change, not once per screen pixel), so it can afford real detail. Sizes are in cm and
+// come from measurements of real cookies: crack widths, pore counts, where cracks run, how colour moves as it browns.
 import { gl, caps, tex2D, fbo, pass, fullProgram, genMips, chunk, freeTex, freeFbo } from '../core/gl.js';
 import { TRAY_W, TRAY_D } from './tray.js';
 
 // distance to the edge of the dough, by jump flooding
-const SEED_FS = `uniform sampler2D uA; out vec4 o; void main(){ o=texture(uA,uv).x>0.03?vec4(-9.0,-9.0,0,0):vec4(uv,0,0); }`;
+const SEED_FS = `uniform sampler2D uS; out vec4 o; void main(){ o=texelFetch(uS,ivec2(gl_FragCoord.xy),0).x>0.03?vec4(-9.0,-9.0,0,0):vec4(uv,0,0); }`;
 const JUMP_FS = `uniform sampler2D uS; uniform vec2 uStep; uniform vec2 uAsp; out vec4 o; void main(){ vec2 b=texture(uS,uv).xy; float d=b.x<-1.0?9e9:length((b-uv)*uAsp); for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ vec2 q=texture(uS,uv+vec2(i,j)*uStep).xy; if(q.x<-1.0) continue; float e=length((q-uv)*uAsp); if(e<d){ d=e; b=q; } } o=vec4(b,0,0); }`;
 const DIST_FS = `uniform sampler2D uS; uniform vec2 uAsp; out vec4 o; void main(){ vec2 b=texture(uS,uv).xy; o=vec4(b.x<-1.0?9.0:length((b-uv)*uAsp),0,0,1); }`;
 
+chunk('noisetex2', `uniform sampler3D uNoise; vec4 N3(vec3 p){ return textureLod(uNoise,p,0.0); }`);
+
 chunk('doughcolour', `
 #include <colour>
-// raw -> baked -> golden -> brown -> dark -> charcoal, in CIELAB, tinted by how much brown sugar went in
+// Browning follows L* = 76 exp(-b). a* and b* were read off real cookies at each lightness.
+// tint: how dark the butter was taken, 0 (pulled while loud) .. 1.5 (burnt)
 vec3 doughLab(float b,float tint){
-  vec3 c0=mix(vec3(80.0,3.5,24.0),vec3(70.0,8.0,31.0),tint), c1=mix(vec3(77.0,6.0,33.0),vec3(69.0,10.0,37.0),tint), c2=vec3(66.0,14.0,42.0), c3=vec3(53.0,19.0,40.0), c4=vec3(37.0,17.0,27.0), c5=vec3(17.0,6.0,8.0), c6=vec3(7.0,1.5,2.0);
-  vec3 c=mix(c0,c1,smoothstep(0.0,0.12,b)); c=mix(c,c2,smoothstep(0.10,0.34,b)); c=mix(c,c3,smoothstep(0.30,0.66,b)); c=mix(c,c4,smoothstep(0.62,1.10,b)); c=mix(c,c5,smoothstep(1.05,1.8,b)); return mix(c,c6,smoothstep(1.7,2.7,b)); }
+  float L=11.0+65.5*exp(-b*1.13); vec3 c;
+  c=mix(vec3(L,2.5,4.0),vec3(L,13.0,17.0),smoothstep(12.0,27.0,L)); c=mix(c,vec3(L,16.5,30.0),smoothstep(25.0,41.0,L)); c=mix(c,vec3(L,15.0,37.5),smoothstep(39.0,52.0,L)); c=mix(c,vec3(L,10.0,37.0),smoothstep(51.0,63.0,L)); c=mix(c,vec3(L,5.4,30.0),smoothstep(62.0,75.0,L));
+  c.x-=tint*5.0*smoothstep(20.0,60.0,L); c.y+=tint*2.2*smoothstep(30.0,60.0,L); c.z+=tint*2.0*smoothstep(30.0,60.0,L); return c; }
 `);
 
 const SKIN = `
 #include <noise>
 #include <noisetex2>
 #include <doughcolour>
-uniform sampler2D uA,uB,uC,uM,uChunk,uDist,uGrease; uniform vec2 uSize,uSimPx; uniform vec4 uRegion; uniform float uTime,uDetailK,uBang,uCool; uniform vec4 uSkin; // tint, gloss, salt/sugar sparkle, seed
+uniform sampler2D uS,uB,uC,uE,uM,uChunk,uDist; uniform vec2 uSize,uSimPx; uniform vec4 uRegion,uChunkR; uniform float uBang,uCool,uFlat; uniform vec4 uSkin,uSkin2; // tint, gloss, crag, seed | under-mixed, over-mixed, dust, texel cm
 layout(location=0) out vec4 oH; layout(location=1) out vec4 oC; layout(location=2) out vec4 oP;
 #define S01(x) clamp(x,0.0,1.0)
-vec4 bic(sampler2D t,vec2 u){ vec2 p=u/uSimPx-0.5; vec2 i=floor(p),f=p-i; vec2 w0=(1.0-f)*(1.0-f)*(1.0-f)/6.0,w1=(4.0-6.0*f*f+3.0*f*f*f)/6.0,w3=f*f*f/6.0,w2=1.0-w0-w1-w3; vec2 g0=w0+w1,g1=w2+w3; vec2 h0=(i-0.5+w1/g0)*uSimPx+uSimPx*0.0,h1=(i+1.5+w3/g1)*uSimPx; h0+=uSimPx*0.0; vec2 a=h0+uSimPx*0.0,b=h1; a=(i+w1/g0-0.5)*uSimPx; b=(i+w3/g1+1.5)*uSimPx; return (textureLod(t,vec2(a.x,a.y),0.0)*g0.x+textureLod(t,vec2(b.x,a.y),0.0)*g1.x)*g0.y+(textureLod(t,vec2(a.x,b.y),0.0)*g0.x+textureLod(t,vec2(b.x,b.y),0.0)*g1.x)*g1.y; }
-// one family of cracks: returns x = opening 0..1 at this point, y = raised lip, z = distance (cm)
-vec3 crackle(vec2 q,float cell,float e,float width,float sd){ vec4 c=cells2(q/cell+sd,0.96); float d=c.x*cell; float along=gn2(q*2.1/cell*0.6+sd*3.0)*0.5+0.5; float th=mix(0.18,1.45,c.y); float open=S01((e-th)*1.7)*mix(0.35,1.15,along); float w=width*open; float v=open>0.0?1.0-smoothstep(w*0.25,w+0.012,d):0.0; float lip=open*exp(-pow((d-w*1.15)/(0.035+width*0.35),2.0)); return vec3(v,lip,d); }
+#define SS(a,b,x) smoothstep(a,b,x)
+vec4 bic(sampler2D t,vec2 u){ vec2 p=u/uSimPx-0.5; vec2 i=floor(p),f=p-i; vec2 w0=(1.0-f)*(1.0-f)*(1.0-f)/6.0,w1=(4.0-6.0*f*f+3.0*f*f*f)/6.0,w3=f*f*f/6.0,w2=1.0-w0-w1-w3; vec2 g0=w0+w1,g1=w2+w3; vec2 a=(i+w1/g0-0.5)*uSimPx,b=(i+w3/g1+1.5)*uSimPx; return (textureLod(t,a,0.0)*g0.x+textureLod(t,vec2(b.x,a.y),0.0)*g1.x)*g0.y+(textureLod(t,vec2(a.x,b.y),0.0)*g0.x+textureLod(t,b,0.0)*g1.x)*g1.y; }
+float slit(float d,float w){ return w>0.004?1.0-SS(w*0.22,w*0.58+0.012,d):0.0; }
+float lipOf(float d,float w){ return w>0.004?exp(-pow((d-w*0.75-0.03)/(0.040+w*0.5),2.0)):0.0; }
 void main(){
   vec2 p=uRegion.xy+(uv-0.5)*uRegion.zw; vec2 u=p/uSize+0.5;
-  vec4 a0=texture(uA,u); float d2e=texture(uDist,u).x;
-  if(a0.x<=0.0&&d2e<=0.0){ bool far=true; for(int k=0;k<4;k++){ vec2 o=vec2(k==0?1:k==1?-1:0,k==2?1:k==3?-1:0)*uSimPx*2.0; if(texture(uA,u+o).x>0.0) far=false; } if(far){ oH=vec4(0); oC=vec4(0.8,0.7,0.5,0.6); oP=vec4(0); return; } }
-  vec4 a=bic(uA,u),b=bic(uB,u),c=bic(uC,u); vec4 m=texture(uM,u);
-  float T=b.x,st=S01(b.z),dry=S01(b.w),g=max(c.w,0.0); float H=max(0.0,a.x)*(1.0+g); float melted=smoothstep(29.0,42.0,T); float everHot=max(melted,smoothstep(0.02,0.2,st)); melted=mix(everHot,melted,step(st,0.02));
-  vec2 pm=p-m.xy+vec2(uSkin.w*13.0,uSkin.w*7.0), pl=p-m.zw+vec2(uSkin.w*13.0,uSkin.w*7.0);
-  float inner=smoothstep(0.0,0.5,d2e);
-  // ---- raw dough: torn, lumpy, sugary
-  float raw=1.0-everHot; float lumps=fbm2(pm*1.7,4)*0.085+abs(gn2(pm*vec2(3.1,2.6)+4.0))*0.045; float grain=(N3(vec3(pm*0.62,0.3)).g-0.5)*0.05+(N3(vec3(pm*1.9,0.7)).r-0.5)*0.022;
-  float hd=H+raw*(lumps+grain)*smoothstep(0.05,0.5,H);
-  // ---- melted body keeps a soft unevenness
-  hd+=everHot*(fbm2(pl*0.95+7.0,3)*0.13+gn2(pl*2.3+1.0)*0.035)*smoothstep(0.12,0.7,H)*(0.6+0.4*st);
-  // ---- crust
-  float crust=smoothstep(0.05,0.35,dry); float e=max(0.0,c.z); vec2 wp=vec2(fbm2(pl*0.9+3.0,3),fbm2(pl*0.9+21.0,3))*0.55+vec2(gn2(pl*3.7),gn2(pl*3.7+9.0))*0.10; float eN=e*1.25*(0.65+0.9*S01(fbm2(pl*0.55+31.0,2)+0.5));
-  vec3 k1=crackle(pl+wp,1.55,eN,0.135,0.0), k2=crackle(pl*1.03+wp*0.7,0.72,eN*0.72,0.062,17.0), k3=crackle(pl+wp*0.4,0.27,eN*0.62,0.018,41.0);
-  float crackDepth=min(0.24,H*0.30); float crk=max(k1.x,k2.x*0.8); float thinK=smoothstep(0.18,0.55,H);
-  float dome=smoothstep(0.0,0.45,k1.z)*0.050*S01(eN*0.9);
-  hd+=crust*thinK*(dome+k1.y*0.030+k2.y*0.014-k1.x*crackDepth-k2.x*crackDepth*0.42-k3.x*0.018);
-  // ---- it sighs and wrinkles as the steam leaves
-  float fall=max(0.0,a.w-g); float ring=d2e+gn2(p*0.85+uSkin.w)*0.34+gn2(p*2.2+5.0)*0.10; float env=smoothstep(0.10,0.42,d2e)*(1.0-smoothstep(0.9+uBang*1.6,1.7+uBang*2.2,d2e)); float wv=sin(ring*mix(9.6,8.2,S01(uBang))); wv=sign(wv)*pow(abs(wv),0.75); float brk=0.45+0.55*S01(gn2(p*0.8+13.0)*1.6+0.5);
-  hd+=wv*env*brk*min(0.13,(fall*0.26+uBang*0.055)*everHot)*thinK; hd-=smoothstep(0.7,2.4,d2e)*fall*0.13*everHot;
-  // ---- pits where bubbles broke, fine grain everywhere
-  vec2 pt1=dots2(pl*2.1+3.0,0.36*crust,0.12,0.42), pt2=dots2(pl*5.3+11.0,0.42*crust,0.14,0.46); float pit=pt1.x*0.062+pt2.x*0.030; hd-=pit*crust*thinK;
-  float fz=(N3(vec3(pl*0.95,0.21)).g-0.5)*0.034+(N3(vec3(pl*2.6,0.53)).r-0.5)*0.017+(N3(vec3(pl*6.1,0.83)).r-0.5)*0.0085; hd+=everHot*fz*(0.35+0.65*crust)*smoothstep(0.06,0.3,H);
-  // butter bubbling at the hot wet edge while it bakes
-  float sizz=(1.0-uCool)*smoothstep(58.0,90.0,T)*(1.0-smoothstep(0.25,0.6,dry))*smoothstep(0.9,0.1,d2e); float bub=0.0; if(sizz>0.01){ vec2 bq=p*5.5; ivec2 bc=ivec2(floor(bq)); for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ ivec2 cc=bc+ivec2(i,j); float ph=h21(cc); float tt=uTime*(0.5+ph)+ph*9.0; float life=fract(tt); vec2 o=h22(cc+ivec2(int(floor(tt))*7,3)); float r=0.38*sqrt(life)*step(life,0.86); float dd=length(vec2(cc)+o-bq); if(r>0.01) bub=max(bub,sqrt(max(0.0,1.0-dd*dd/(r*r)))*r); } hd+=bub*0.075*sizz; }
-  // ---- chocolate
-  vec4 ch=texture(uChunk,u); float sdc=ch.x+gn2(p*3.3+2.0)*0.045*everHot+gn2(p*9.0)*0.012*everHot; float mT=max(smoothstep(31.0,38.0,-ch.z),smoothstep(0.02,0.25,st)); sdc-=0.075*mT; float zt=-ch.y; float over=zt-hd+gn2(p*2.7+40.0)*0.10; float vis=smoothstep(-0.16,0.05,over)*step(ch.x,0.4);
-  float lumpC=smoothstep(0.32,-0.12,ch.x)*(1.0-vis)*smoothstep(-0.75,-0.05,zt-hd); hd+=lumpC*0.10; // hidden pieces still push the skin up
-  float cmask=smoothstep(0.022,-0.022,sdc)*vis; float rim=exp(-pow((sdc-0.055)/0.055,2.0))*vis; hd+=rim*mix(0.02,0.055,everHot)*smoothstep(0.1,0.4,H);
-  float insideC=S01(-sdc/0.30); float solidTop=zt-0.10*smoothstep(-0.10,0.02,sdc)+(N3(vec3(p*0.8,ch.w)).r-0.5)*0.045+gn2(p*4.0+ch.w*30.0)*0.018; float pool=hd-0.055+0.125*sqrt(insideC+0.0004)+gn2(p*1.6+ch.w*20.0)*0.03*insideC; pool=mix(pool,zt,0.22*(1.0-0.5*mT));
-  float hc=mix(solidTop,pool,mT); float hh=mix(hd,hc,cmask);
-  float cov=smoothstep(0.012,0.05,H); hh=max(0.0,hh)*step(0.004,H);
-  // ---------------------------------------------------------------- colour
-  float relief=hd-H; float bn=c.x*(0.84+0.42*(fbm2(pl*1.3+50.0,3)+0.12))*(1.0+0.30*gn2(pl*3.4+60.0)); float expo=S01(c.x*3.0);
-  bn+=expo*(relief*0.95+0.10*smoothstep(0.55,0.08,d2e)-0.055*smoothstep(0.5,1.6,d2e)); bn+=expo*0.16*(k1.y+k2.y*0.6)*crust; bn=max(0.0,bn);
-  float inC=S01(k1.x*1.1+k2.x*0.7)*crust; float bIn=min(bn,c.x*0.30+0.03);
-  vec3 lab=doughLab(mix(bn,bIn,inC),uSkin.x); lab.x+=raw*(gn2(pm*2.2)*2.2+(N3(vec3(pm*1.7,0.1)).g-0.5)*7.0); lab.x-=everHot*(1.0-crust)*5.0; lab.x+=(N3(vec3(pl*3.1,0.9)).r-0.5)*6.5*crust; lab.x-=S01(pit*14.0)*4.5*crust; lab.x-=inC*S01((k1.x-0.55)*2.0)*11.0;
-  // toasted freckles
-  float fr=dots2(pl*3.3+70.0,0.22,0.10,0.40).x*crust*expo; lab.x-=fr*5.0; lab.y+=fr*2.0;
-  float stain=exp(-max(sdc,0.0)*15.0)*vis*mT*0.55; lab=mix(lab,vec3(30.0,13.0,17.0),stain*(1.0-cmask));
-  vec3 alb=lab2lin(lab); float rough=mix(0.60,0.36,everHot*(1.0-crust)); float gloss=uSkin.y*S01(fbm2(pl*0.8+90.0,3)+0.62)*(1.0-inC); rough=mix(rough,mix(0.70,0.43,gloss),crust); rough=mix(rough,0.86,inC*0.9); rough+=S01(pit*10.0)*0.12; rough-=sizz*0.12;
-  // chocolate: dark, satin when set, mirror-wet when molten
-  vec3 cAlb=mix(vec3(0.058,0.026,0.0155),vec3(0.040,0.0165,0.0095),mT); cAlb*=0.88+0.35*N3(vec3(p*0.7,0.4)).r; float hot=smoothstep(31.0,39.0,T); float cR=mix(0.37,mix(0.30,0.15,hot),mT)+(N3(vec3(p*1.9,0.6)).g-0.5)*0.12; float crumb=dots2(p*7.0+5.0,0.05*mT,0.12,0.40).x; cAlb=mix(cAlb,alb,S01(crumb*3.0)*0.8); cR=mix(cR,0.8,S01(crumb*3.0));
-  alb=mix(alb,cAlb,cmask); rough=mix(rough,cR,cmask);
-  oH=vec4(hh,0,0,1); oC=vec4(alb,clamp(rough,0.05,1.0));
-  float sss=mix(0.62,0.30,crust); sss=mix(sss,0.62,inC); sss*=1.0-0.75*S01(bn*0.8); sss=mix(sss,0.05,cmask);
-  float wet=mix(everHot*(1.0-smoothstep(0.10,0.45,dry)),0.0,cmask); wet=max(wet,S01(0.30*everHot*smoothstep(0.7,0.0,d2e)*(1.0-0.6*uCool))*(1.0-cmask));
-  oP=vec4(sss,wet,cmask,cov); }`;
+  float dj=bic(uDist,u).x; if(dj<=0.0){ bool far=true; for(int k=0;k<4;k++){ vec2 o=vec2(k==0?1:k==1?-1:0,k==2?1:k==3?-1:0)*uSimPx*2.0; if(textureLod(uS,u+o,0.0).x>0.0) far=false; } if(far){ oH=vec4(0); oC=vec4(0.70,0.62,0.45,0.6); oP=vec4(0); return; } }
+  vec4 s=bic(uS,u); vec2 q=uSimPx*0.75; float hx=bic(uS,u+vec2(q.x,0)).x-bic(uS,u-vec2(q.x,0)).x,hz=bic(uS,u+vec2(0,q.y)).x-bic(uS,u-vec2(0,q.y)).x; vec2 gH=vec2(hx/(1.5*uSimPx.x*uSize.x),hz/(1.5*uSimPx.y*uSize.y)); float slp=length(gH);
+  float thr=0.055+0.045*gn2(p*1.9+uSkin.w)+0.030*gn2(p*4.7); float de=(s.x-thr)/max(slp,0.16); float d2e=mix(de,max(dj-0.02,0.0),SS(0.25,0.6,dj)); if(de<=0.0&&dj<0.3){ oH=vec4(0); oC=vec4(0.70,0.62,0.45,0.6); oP=vec4(0); return; } d2e=max(d2e,0.0);
+  // a cookie's side is a bullnose about 7 mm tall, much rounder than a 1.4 mm grid can hold: rebuild it from the height further in
+  vec2 inw=slp>1e-3?gH/slp:vec2(0); vec2 uin=u+inw*0.42*(1.0-SS(0.0,1.0,d2e))/uSize; vec4 si=bic(uS,uin); float bull=sqrt(max(0.0,1.0-pow(1.0-S01(d2e/0.66),2.1)));
+  vec4 b=bic(uB,u),c=bic(uC,uin); vec4 m=textureLod(uM,u,0.0); vec4 b1=bic(uB,uin);
+  float T=b1.x,Ts=b1.y,st=S01(b1.z),dry=S01(b1.w),sk=S01(si.w),g=max(si.y-1.0,0.0); float H=mix(max(s.x-0.03,0.0)*s.y,max(si.x,0.0)*si.y*bull,0.58); float everHot=max(SS(29.0,44.0,Ts),SS(0.02,0.25,sk)); float raw=1.0-everHot;
+  vec2 sd=vec2(uSkin.w*13.0,uSkin.w*7.0), pm=p-m.xy+sd, pl=p-m.zw*0.75+sd, pf=p-m.zw*0.22+sd; float crag=uSkin.z;
+  // wet or set? the front that crawls in from the rim is ragged, never a clean ring
+  float skn=sk+0.13*gn2(pl*1.5+60.0)+0.06*gn2(pl*4.3+8.0); float set=SS(0.42,0.60,skn); float wet=everHot*(1.0-set);
+  float thick=SS(0.10,0.55,H);
+  // ------------------------------------------------ raw dough: torn, craggy, grainy with sugar
+  float cr1=0.5-abs(gn2(pm*vec2(1.5,1.9)+4.0)*1.3), cr2=0.5-abs(gn2(pm*3.7+14.0)*1.2); float lumps=fbm2(pm*1.35,3)*0.20+(cr1*0.16+cr2*0.07)*crag; float gr0=(N3(vec3(pm*0.62,0.3)).g-0.5)*0.05+(N3(vec3(pm*1.9,0.7)).r-0.5)*0.030;
+  float hd=H+raw*(lumps*SS(0.05,0.9,H)+gr0*SS(0.03,0.3,H)); float hs=H;
+  // ------------------------------------------------ once it has melted, a soft unevenness that travels with it
+  float soft=fbm2(pl*0.80+7.0,3)*0.17+gn2(pf*2.0+1.0)*0.045; hd+=everHot*soft*SS(0.10,0.8,H)*(0.55+0.45*set)*(0.75+0.35*crag);
+  vec4 ch=textureLod(uChunk,(p-uChunkR.xy)/uChunkR.zw+0.5,0.0); float zt=-ch.y, mT=max(SS(31.0,37.0,-ch.z),SS(0.02,0.25,sk)); float sdc=ch.x+gn2(p*3.3+2.0)*0.050*everHot+gn2(p*9.0)*0.014*everHot-0.05*mT; float over=zt-hd+gn2(p*2.7+40.0)*0.10; float vis=SS(-0.15,0.06,over)*step(ch.x,0.41)*mix(1.0,SS(0.12,0.46,d2e+0.10*gn2(p*2.9)),everHot); float buried=(1.0-vis)*SS(-0.65,-0.05,zt-hd)*step(ch.x,0.41);
+  hd+=SS(0.34,-0.15,ch.x)*buried*0.13*everHot; // hidden pieces hold the skin up in a dome
+  // ------------------------------------------------ cracks. arcs round the rim, arcs round the domes, short splits between
+  float crust=SS(0.45,0.80,sk); float e=max(0.0,c.z)*1.12*(0.55+0.95*S01(fbm2(pl*0.50+31.0,2)+0.5)); vec2 wp=vec2(fbm2(pl*0.85+3.0,3),fbm2(pl*0.85+21.0,3))*0.62+vec2(gn2(pf*3.9),gn2(pf*3.9+9.0))*0.085+vec2(gn2(pf*11.0),gn2(pf*11.0+5.0))*0.022;
+  float along=gn2(pl*1.25+44.0)+0.5*gn2(pl*3.1+4.0); float fr=d2e+wp.x*0.62+wp.y*0.35;
+  float dA=abs(fr-1.02), dB=abs(fr-2.25-0.35*gn2(pl*0.4)); float wA=0.105*S01(along*1.7+e*1.25-0.50)*S01(e*1.3), wB=0.095*S01(-along*1.8+e*1.6-0.42)*S01(e*1.5);
+  vec4 pc=cells2((pl+wp)/1.75,0.95); float dC=pc.x*1.75; float wC=0.110*S01((e*1.35-mix(0.10,1.25,pc.y))*1.8)*(0.55+0.55*S01(along+0.6));
+  float dD=abs(ch.x-0.20+wp.x*0.22+0.09*gn2(pl*1.9)); float wD=0.085*S01((e*0.9-0.25+0.9*gn2(pl*0.9+77.0))*1.6)*SS(0.35,0.8,buried);
+  float cA=slit(dA,wA),cB=slit(dB,wB),cC=slit(dC,wC),cD=slit(dD,wD); float crk=max(max(cA,cB),max(cC,cD))*crust*thick; float lip=max(max(lipOf(dA,wA)*step(0.01,wA),lipOf(dB,wB)*step(0.01,wB)),max(lipOf(dC,wC)*step(0.01,wC),lipOf(dD,wD)*step(0.01,wD)))*crust*thick; float wmax=max(max(wA*cA,wB*cB),max(wC*cC,wD*cD));
+  float plate=S01(min(min(dA,dB),dC)/0.55); hd+=crust*thick*(0.055*sqrt(plate)*S01(e*1.2)+0.020*lip); float stepE=(gn2(pf*6.5+wp*3.0)*0.5+0.5)*0.35; hd-=crk*min(0.30,H*0.36)*(0.45+0.55*S01(wmax*11.0))*(1.0-stepE*(1.0-crk)); 
+  // ------------------------------------------------ it sighs, and the skin wrinkles
+  float fall=max(0.0,s.z-g); float ring=fr*0.55+d2e*0.45+gn2(p*2.2+5.0)*0.06; float env=SS(0.18,0.55,d2e)*(1.0-SS(1.1+uBang*1.3,2.0+uBang*1.6,d2e)); float wv=sin(ring*mix(9.8,7.6,S01(uBang))); wv=sign(wv)*pow(abs(wv),0.8); float brk=S01(0.40+0.9*gn2(p*0.75+13.0)+0.35*uBang); hd+=wv*env*brk*min(0.13,(fall*0.13+uBang*0.050)*everHot)*thick; hd-=SS(0.9,2.6,d2e)*fall*0.05*everHot;
+  // ------------------------------------------------ pores and damp-sand grain. A smooth cookie is a fake cookie.
+  float fine=S01((0.040-uSkin2.w)/0.030); vec2 p1=dots2(pf*3.1+3.0,0.20*set,0.06,0.17),p2=dots2(pf*8.2+11.0,0.62*set*fine,0.09,0.27); float pit=p1.x*0.045+p2.x*0.022; hd-=pit*thick*(1.0-crk);
+  vec4 n0=N3(vec3(pf*0.52,0.21)),n1=N3(vec3(pf*1.55,0.53)),n2=N3(vec3(pf*3.3,0.83)); float crm=mix(0.45,1.15,SS(-0.28,0.34,fbm2(pf*0.62+120.0,3)))*mix(1.0,1.35,S01(crk*2.0)); float grain=((n0.g-0.5)*0.030+(n1.r-0.5)*0.030+(n1.g-0.5)*0.026*fine+(n2.r-0.5)*0.018*fine)*crm; hd+=everHot*grain*(0.12+0.88*set)*SS(0.04,0.25,H)*(1.0-0.4*crk);
+  float mic=SS(0.10,0.0,N3(vec3((pf+wp*0.1)*1.35,0.42)).a)*set*S01(e*0.9-0.1); hd-=mic*0.012*thick; // sugar skin, broken into tiny plates
+  // ------------------------------------------------ chocolate
+  float cmask=SS(0.020,-0.020,sdc)*vis; float men=exp(-pow((sdc-0.05)/0.060,2.0))*vis; hd+=men*mix(0.015,0.060,everHot)*SS(0.1,0.4,H); float inC=S01(-sdc/0.34);
+  float solidTop=zt-0.10*SS(-0.10,0.02,sdc)+(N3(vec3(p*0.8,ch.w)).r-0.5)*0.05+gn2(p*4.0+ch.w*30.0)*0.018; hs+=everHot*soft*SS(0.10,0.8,H)*0.8; float pool=hs-0.060+0.155*sqrt(inC+0.0004)+gn2(p*1.3+ch.w*20.0)*0.06*inC; pool=mix(pool,max(zt,hs-0.05),0.30*(1.0-0.4*mT)); float hair=SS(0.035,0.0,abs(gn2(p*1.7+ch.w*40.0)+0.35*gn2(p*4.0)))*uCool*mT*inC; pool-=hair*0.012;
+  float hh=mix(hd,mix(solidTop,pool,mT),cmask); hh=max(hh,0.006);
+  // ------------------------------------------------ colour
+  float relief=hd-H; float bn=c.x*(0.82+0.50*(fbm2(pf*1.1+50.0,3)+0.15))*(1.0+0.35*gn2(pf*3.4+60.0)); float ex=S01(c.x*4.0); bn+=ex*(relief*0.85+0.045*lip+0.05*SS(0.45,0.05,d2e)); bn=max(0.0,bn);
+  float floorB=min(bn,c.x*0.22+0.012); vec3 lab=doughLab(mix(bn,floorB,S01(crk*1.3)),uSkin.x); lab.x+=S01(crk*1.3)*2.0;
+  lab.x+=raw*(gn2(pm*2.2)*2.6+(N3(vec3(pm*1.7,0.1)).g-0.5)*9.0-3.5); lab.z+=raw*2.0; float peak=ex*(1.0-crk);
+  lab.x+=set*((n1.r-0.5)*13.0+(n0.g-0.5)*9.0+(n2.r-0.5)*9.0*fine)*(1.0-0.5*crk); lab.y-=set*(n1.r-0.5)*2.5; lab.x-=S01(pit*22.0)*6.0*set; lab.y+=S01(pit*22.0)*1.6*set;
+  lab.xyz-=wet*vec3(7.0,-1.0,-3.5); // wet is darker and yellower
+  float speck=dots2(pf*4.1+70.0,0.10+0.16*S01(uSkin.x),0.07,0.20).x*(0.35+0.65*everHot); lab=mix(lab,vec3(38.0,16.0,26.0),speck*S01(uSkin.x*1.1)*0.75); // browned milk solids
+  float dst=dots2(pm*5.1+33.0,0.55*uSkin2.z,0.08,0.26).x; lab=mix(lab,vec3(26.0,11.0,13.0),dst*0.85*(1.0-cmask));
+  float fl=SS(0.30,0.62,fbm2(pm*vec2(1.1,2.3)+wp+80.0,4)+0.34*uSkin2.x)*uSkin2.x; lab=mix(lab,vec3(88.0,0.8,9.0),fl*(0.80*raw+0.45*everHot*(1.0-S01(bn*2.0)))); // flour that never got folded in
+  float smear=exp(-max(sdc,0.0)*13.0)*vis*mT*0.60; lab=mix(lab,vec3(31.0,13.0,18.0),smear*(1.0-cmask));
+  vec3 alb=lab2lin(lab); float rough=mix(0.62,0.30,wet); float sheen=uSkin.y*S01(fbm2(pf*0.7+90.0,3)*1.2+0.55)*(1.0-crk); rough=mix(rough,mix(0.80,0.47,sheen),set); rough=mix(rough,mix(0.42,0.85,uCool),crk*0.9); rough+=S01(pit*16.0)*0.15*set;
+  vec3 cAlb=mix(vec3(0.066,0.030,0.0170),vec3(0.042,0.0170,0.0092),mT)*(0.86+0.40*N3(vec3(p*0.7,0.4)).r); float hot=SS(31.0,40.0,Ts); float cR=mix(0.42,mix(0.33,0.12,hot),mT)+(N3(vec3(p*1.9,0.6)).g-0.5)*0.08*(1.0-0.6*hot)+(N3(vec3(p*0.4,0.1)).r-0.5)*0.14*(1.0-hot); float crumb=dots2(p*6.0+5.0,0.07*mT,0.12,0.42).x; hh+=crumb*0.05*cmask; cAlb=mix(cAlb,alb,S01(crumb*4.0)); cR=mix(cR,0.8,S01(crumb*4.0));
+  alb=mix(alb,cAlb,cmask); rough=mix(rough,cR,cmask); oH=vec4(hh,0,0,1); oC=vec4(max(alb,vec3(0.002)),clamp(rough,0.05,1.0));
+  float sss=mix(0.66,0.42,set); sss=mix(sss,0.62,crk); sss*=1.0-0.80*S01(bn*0.75); sss=mix(sss,0.03,cmask);
+  float coat=wet*(1.0-cmask); coat=max(coat,crk*0.55*(1.0-uCool)); coat=max(coat,S01(0.22*set*SS(0.8,0.0,d2e)*(1.0-0.7*uCool))*(1.0-cmask)); oP=vec4(sss,coat,cmask,everHot); }`;
 
 const NRM_FS = `
 #include <hash>
@@ -83,35 +92,35 @@ uniform sampler2D uH; uniform vec2 uTexel; uniform vec2 uCm; out vec4 o; // slop
 void main(){ ivec2 c=ivec2(gl_FragCoord.xy); ivec2 mx=textureSize(uH,0)-1;
   #define H(x,y) texelFetch(uH,clamp(c+ivec2(x,y),ivec2(0),mx),0).r
   float h=H(0,0); float gx=(H(1,0)-H(-1,0))*0.5+(H(1,1)-H(-1,1)+H(1,-1)-H(-1,-1))*0.25, gz=(H(0,1)-H(0,-1))*0.5+(H(1,1)-H(1,-1)+H(-1,1)-H(-1,-1))*0.25; vec2 s=vec2(gx/(2.0*uCm.x),gz/(2.0*uCm.y));
-  float occ=0.0,cav=0.0; float a0=h21(c)*6.283; const int D=8; for(int i=0;i<D;i++){ float a=a0+float(i)*0.7853982; vec2 d=vec2(cos(a),sin(a)); float hz=0.0; for(int j=1;j<=5;j++){ float r=0.035*exp2(float(j)*0.92)*(0.75+0.5*h21(c+ivec2(i*7,j*13))); float q=textureLod(uH,uv+d*r/uCm*uTexel,0.0).r-h; hz=max(hz,q/length(vec2(r,q))*(1.0-r/1.3)); if(j<=2) cav+=q; } occ+=hz; }
-  o=vec4(clamp(s,-12.0,12.0),clamp(1.0-occ/float(D)*1.05,0.06,1.0),cav); }`;
-
-chunk('noisetex2', `uniform sampler3D uNoise; vec4 N3(vec3 p){ return textureLod(uNoise,p,0.0); }`);
+  float occ=0.0,cav=0.0; float a0=h21(c)*6.283; const int D=8; for(int i=0;i<D;i++){ float a=a0+float(i)*0.7853982; vec2 d=vec2(cos(a),sin(a)); float hz=0.0; for(int j=1;j<=5;j++){ float r=0.028*exp2(float(j)*0.95)*(0.75+0.5*h21(c+ivec2(i*7,j*13))); float q=textureLod(uH,uv+d*r/uCm*uTexel,0.0).r-h; hz=max(hz,q/length(vec2(r,q))*(1.0-r/1.3)); if(j<=2) cav+=q; } occ+=hz; }
+  o=vec4(clamp(s,-12.0,12.0),clamp(1.0-occ/float(D)*1.05,0.05,1.0),cav); }`;
 
 /** The set of maps that describe one visible patch of food. */
 export class SkinMaps {
-  constructor(w, h) {
-    this.w = w; this.h = h; const hf = caps.float32 && caps.linear32 ? 'r32f' : 'r16f';
-    this.H = tex2D(w, h, hf); this.C = tex2D(w, h, 'rgba16f', { filter: 'mip', aniso: true, levels: 6 }); this.P = tex2D(w, h, 'rgba8', { filter: 'mip', levels: 6 }); this.N = tex2D(w, h, 'rgba16f', { filter: 'mip', aniso: true, levels: 7 });
-    this.f = fbo({ color: [this.H, this.C, this.P] }); this.fn = fbo({ color: [this.N] });
+  constructor(w, h, opts = {}) {
+    this.w = w; this.h = h; const hf = caps.float32 && caps.linear32 ? 'r32f' : 'r16f'; const lv = opts.levels || 6;
+    this.H = tex2D(w, h, hf); this.C = tex2D(w, h, 'rgba16f', { filter: 'mip', aniso: true, levels: lv }); this.P = tex2D(w, h, 'rgba8', { filter: 'mip', levels: lv }); this.N = tex2D(w, h, 'rgba16f', { filter: 'mip', aniso: true, levels: lv + 1 });
+    this.f = fbo({ color: [this.H, this.C, this.P] }); this.fn = fbo({ color: [this.N] }); this.region = [0, 0, 1, 1];
+    if (opts.chunks) { this.K = tex2D(w, h, 'rgba16f'); this.fk = fbo({ color: [this.K] }); } // its own, sharper map of the chocolate
   }
   finish(cmW, cmH) { pass(DoughSkin.pn(), this.fn, { uH: this.H, uTexel: [1 / this.w, 1 / this.h], uCm: [cmW / this.w, cmH / this.h] }); genMips(this.N); genMips(this.C); genMips(this.P); }
-  free() { [this.H, this.C, this.P, this.N].forEach(freeTex); freeFbo(this.f); freeFbo(this.fn); }
+  free() { [this.H, this.C, this.P, this.N, this.K].forEach(t => t && freeTex(t)); freeFbo(this.f); freeFbo(this.fn); if (this.fk) freeFbo(this.fk); }
 }
 
 export class DoughSkin {
   static pn() { return DoughSkin._pn || (DoughSkin._pn = fullProgram('skin/normal', NRM_FS)); }
   constructor(sim) {
-    this.sim = sim; this.p = fullProgram('skin/dough', SKIN); this.ps = fullProgram('skin/seed', SEED_FS); this.pj = fullProgram('skin/jump', JUMP_FS); this.pd = fullProgram('skin/dist', DIST_FS);
-    const w = this.dw = sim.simW >> 1, h = this.dh = sim.simH >> 1; this.s = [0, 1].map(() => tex2D(w, h, 'rg16f', { filter: 'nearest' })); this.sf = this.s.map(t => fbo({ color: [t] })); this.dist = tex2D(w, h, 'r16f'); this.df = fbo({ color: [this.dist] });
-    this.look = { tint: 0.35, gloss: 0.5, sparkle: 0.3, seed: 0.0 }; this.bang = 0; this.time = 0;
+    this.sim = sim; this.p = fullProgram('skin/dough', SKIN); this.ps = fullProgram('skin/seed', SEED_FS); this.pj = fullProgram('skin/jump', JUMP_FS); this.pd = fullProgram('skin/dist', DIST_FS); DoughSkin.pn();
+    const w = this.dw = sim.simW, h = this.dh = sim.simH; this.s = [0, 1].map(() => tex2D(w, h, 'rg16f', { filter: 'nearest' })); this.sf = this.s.map(t => fbo({ color: [t] })); this.dist = tex2D(w, h, 'r16f'); this.df = fbo({ color: [this.dist] });
+    this.look = { tint: 0.5, gloss: 0.7, crag: 1, seed: 0.0, under: 0, over: 0, dust: 0.1 }; this.bang = 0; this.cool = 0;
   }
   updateDistance() {
-    const sim = this.sim, w = this.dw, h = this.dh; pass(this.ps, this.sf[0], { uA: sim.A }); let k = 0; for (let st = Math.max(w, h) >> 2; st >= 1; st >>= 1) { pass(this.pj, this.sf[1 - k], { uS: this.s[k], uStep: [st / w, st / h], uAsp: [TRAY_W, TRAY_D] }); k = 1 - k; } pass(this.pd, this.df, { uS: this.s[k], uAsp: [TRAY_W, TRAY_D] });
+    const sim = this.sim, w = this.dw, h = this.dh; pass(this.ps, this.sf[0], { uS: sim.S }); let k = 0; for (let st = 64; st >= 1; st >>= 1) { pass(this.pj, this.sf[1 - k], { uS: this.s[k], uStep: [st / w, st / h], uAsp: [TRAY_W, TRAY_D] }); k = 1 - k; } pass(this.pd, this.df, { uS: this.s[k], uAsp: [TRAY_W, TRAY_D] });
   }
   /** region: [cx, cz, w, d] in tray cm */
   paint(maps, region = [0, 0, TRAY_W, TRAY_D]) {
-    const s = this.sim; pass(this.p, maps.f, { uA: s.A, uB: s.B, uC: s.C, uM: s.M, uChunk: s.chunkMap, uDist: this.dist, uSize: [TRAY_W, TRAY_D], uSimPx: [1 / s.simW, 1 / s.simH], uRegion: region, uTime: this.time, uBang: this.bang, uCool: s.cooling ? 1 : 0, uSkin: [this.look.tint, this.look.gloss, this.look.sparkle, this.look.seed] });
-    maps.finish(region[2], region[3]);
+    const s = this.sim, k = this.look; let ck = s.chunkMap, cr = [0, 0, TRAY_W, TRAY_D]; if (maps.K) { s.drawChunks(region, maps.fk); ck = maps.K; cr = region; }
+    pass(this.p, maps.f, { uS: s.S, uB: s.B, uC: s.C, uE: s.E, uM: s.M, uChunk: ck, uChunkR: cr, uDist: this.dist, uSize: [TRAY_W, TRAY_D], uSimPx: [1 / s.simW, 1 / s.simH], uRegion: region, uBang: this.bang, uCool: this.cool, uSkin: [k.tint, k.gloss, k.crag, k.seed], uSkin2: [k.under, k.over, k.dust, region[2] / maps.w] });
+    maps.region = region; maps.finish(region[2], region[3]);
   }
 }

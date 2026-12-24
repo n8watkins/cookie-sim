@@ -179,7 +179,7 @@ export function shard(rand, size) {
 /** Lump of a given mass (grams) as a mound: returns {r, h} in cm. 48.6 g is a fair cookie. */
 export function mound(mass) { const k = Math.cbrt(mass / 48.6); return { r: 2.55 * k, h: 2.85 * k }; }
 export function makeBall(x, z, seed, opts = {}) {
-  const rand = rng(seed * 7919 + 13); const m = mound(opts.mass || 48.6 * rand.range(0.93, 1.07)); const chunks = []; const n = opts.chunks ?? 11;
-  for (let i = 0; i < n; i++) { const a = i * 2.39996 + rand() * 0.9, q = Math.sqrt((i + 0.35) / n) * m.r * 0.86; const size = rand.range(0.22, 0.58) * (opts.chunkSize || 1); chunks.push({ x: Math.cos(a) * q, z: Math.sin(a) * q, z01: rand.range(0.35, 1.0), rot: rand() * 6.283, size, thick: rand.range(0.5, 0.85), planes: shard(rand, size), seed: rand() }); }
+  const rand = rng(seed * 7919 + 13); const m = mound(opts.mass || 48.6 * rand.range(0.93, 1.07)); const chunks = []; const n = opts.chunks ?? 13;
+  for (let i = 0; i < n; i++) { const a = i * 2.39996 + rand() * 0.9, q = Math.sqrt((i + 0.35) / n) * m.r * 0.86; const big = rand(); const size = (big > 0.72 ? rand.range(0.62, 0.92) : rand.range(0.26, 0.60)) * (opts.chunkSize || 1); chunks.push({ x: Math.cos(a) * q, z: Math.sin(a) * q, z01: Math.pow(rand(), 0.55), rot: rand() * 6.283, size, thick: rand.range(0.5, 0.85), planes: shard(rand, size), seed: rand() }); }
   return { x, z, r: m.r, h: m.h, seed: rand() * 50, rough: opts.rough ?? 1, axis: rand() * 6.283, squash: rand.range(0, 0.16), chunks };
 }

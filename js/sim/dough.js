@@ -4,13 +4,13 @@
 import { clamp, lerp } from '../core/mathx.js';
 
 export const D = {
-  M: 0.02, yraw: 1.6, ymelt: 0.06, Tm0: 26, Tm1: 44, thin: 0.016,           // flow
-  Rb: 95, Rt: 330, kk: 120, cp: 3.3, lat: 0.001, Hmin: 0.42, evap: 0.5,        // heat
-  setR: 0.016, setT0: 66, setT1: 84, setE: 0.6,                                 // structure
-  Gm: 1.32, gT0: 30, gT1: 88, gtau: 40, coolG: 0.52, coolU: 0.2,                // gas
-  phi0: 0.16, phiD: 0.42, phiE: 0.1, taus: 45,                                  // the top surface
-  dryR: 0.003, dT0: 60, dT1: 112, dHk: 0.55, dE: 0.9,                           // water leaving the body
-  skR: 0.004, skT0: 55, skT1: 105, skE: 2,                                      // water leaving the skin (shine)
+  M: 0.0031143, yraw: 0.64879, ymelt: 0.015, Tm0: 25.008, Tm1: 34.455, thin: 0.048391,           // flow
+  Rb: 265.74, Rt: 695.2, kk: 40, cp: 3.5043, lat: 0.001, Hmin: 1.1, evap: 0.42762,   // heat
+  setR: 0.023493, setT0: 82, setT1: 92.272, setE: 0.84758,                                   // structure
+  Gm: 0.83604, gT0: 29.569, gT1: 82.817, gtau: 12.642, coolG: 0.50633, coolU: 0.23668,     // gas
+  phi0: 0.29838, phiD: 0.15203, phiE: 0.23949, taus: 51.77,                                   // the top surface
+  dryR: 0.0016694, dT0: 45.763, dT1: 127.38, dHk: 0.82179, dE: 1.8951,                             // water leaving the body
+  skR: 0.003856, skT0: 92, skT1: 101.61, skE: 4.9514,                                       // water leaving the skin (shine)
 };
 export const KMAX = 0.03; // cap on the flow coefficient, cm^2/s; sets the time step
 
