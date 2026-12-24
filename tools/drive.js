@@ -1,7 +1,7 @@
 // drive.js: open the real game in a headless browser and play it without anyone touching it.
 //   node tools/drive.js at=pan style=good w=800 h=500 out=shots/pan every=2.5 [max=60] [dt=0.0333] [q=0] [seed=7] [frames=4] [eval="js run once before start"]
 // Jumps to a scene, runs that scene's bot, and saves a still every `every` seconds of game time, plus one at the end.
-// through=pan,tide keeps going through several scenes. look="{at:[67,0,-13],yaw:0.3,pitch:0.6,dist:30,w:16,h:10,ap:0}" overrides the camera for the stills (add sharp=1 for no blur).
+// through=pan,tide keeps going through several scenes. look="{at:[67,0,-13],yaw:0.3,pitch:0.6,dist:30,w:16,h:10,ap:0}" overrides the camera for the stills (ap:0 = everything sharp).
 // run=my.js hands over instead of a bot: module.exports = async ({ page, shot, A }) => {...}; shot(name) takes a still. sheet=3 also joins the stills, 3 across.
 // phone=1 is an upright phone. Prints one JSON line per still and any page errors. Renders take turns (see lock).
 const fs = require('fs'), path = require('path'), { open } = require('./shot.js');
