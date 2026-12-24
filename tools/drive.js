@@ -1,0 +1,24 @@
+// drive.js: open the real game in a headless browser and play it without anyone touching it.
+//   node tools/drive.js at=pan style=good w=800 h=500 out=shots/pan every=2.5 [max=60] [dt=0.0333] [q=0] [seed=7] [frames=4] [eval="js run once before start"]
+// Jumps to a scene, runs that scene's bot, and saves a still every `every` seconds of game time, plus one at the end.
+// through=pan,tide keeps going through several scenes. Prints one JSON line per still and any page errors. Renders take turns (see lock).
+const fs = require('fs'), path = require('path'), { open } = require('./shot.js');
+const A = Object.fromEntries(process.argv.slice(2).map(a => { const i = a.indexOf('='); return [a.slice(0, i), a.slice(i + 1)]; })); const SLOTS = +(process.env.SLOTS || 3), LOCK = path.join(require('os').tmpdir(), 'cookie-shots');
+const nap = ms => new Promise(r => setTimeout(r, ms));
+/** At most SLOTS software renders at once: more than that and every one of them crawls. */
+async function lock() { fs.mkdirSync(LOCK, { recursive: true }); for (;;) { for (let i = 0; i < SLOTS; i++) { const f = path.join(LOCK, 's' + i); try { const pid = +fs.readFileSync(f, 'utf8'); if (pid) { try { process.kill(pid, 0); } catch { fs.unlinkSync(f); } } } catch {} try { fs.writeFileSync(f, String(process.pid), { flag: 'wx' }); const free = () => { try { if (+fs.readFileSync(f, 'utf8') === process.pid) fs.unlinkSync(f); } catch {} }; process.on('exit', free); return free; } catch {} } await nap(300 + Math.random() * 400); } }
+module.exports = { lock };
+if (require.main === module) (async () => {
+  const free = await lock(); const t0 = Date.now(), W = +(A.w || 800), H = +(A.h || 500), dt = +(A.dt || 1 / 30), every = +(A.every || 3), max = +(A.max || 60), FR = +(A.frames || 4), out = path.resolve(A.out || 'shots/drive'); fs.mkdirSync(path.dirname(out), { recursive: true });
+  const o = await open({ page: `index.html?manual=1&q=${A.q || 0}&seed=${A.seed || 7}&scale=1${A.at ? '&at=' + A.at : ''}${A.query ? '&' + A.query : ''}`, w: W, h: H, dpr: +(A.dpr || 1), quiet: true }); const bad = () => o.errors.filter(e => !/GPU stall|fonts.g|ERR_|preload/i.test(e)); let code = 0;
+  try {
+    await o.page.waitForFunction('window.ready', null, { timeout: 90000 }); await o.page.evaluate('game.r.blocking = true; game.resize();'); if (A.eval) console.log('eval', JSON.stringify(await o.page.evaluate(A.eval)));
+    const shot = async (name) => { const r = await o.page.evaluate(([FR]) => { const g = window.game, R = g.r, a0 = R.taaAlpha, c0 = R.taaClamp, t0 = performance.now(); g.noDraw = false; for (let i = 0; i < FR; i++) { R.taaAlpha = 1 / (i + 1); R.taaClamp = 50; R.render(1 / 60); } R.taaAlpha = a0; R.taaClamp = c0; return { u: R.canvas.toDataURL('image/png'), ms: (performance.now() - t0) / FR | 0, at: g.at && g.at.name, t: +g.t.toFixed(2), ready: g.at && g.at.ready, gl: GL.gl.getError(), draws: R.stats.draws }; }, [FR]); fs.writeFileSync(name, Buffer.from(r.u.split(',')[1], 'base64')); delete r.u; console.log(JSON.stringify({ file: name, ...r, wall: ((Date.now() - t0) / 1000).toFixed(1) })); };
+    let n = 0, left = max; const names = (A.through || A.at || 'knob').split(',');
+    for (let k = 0; k < names.length; k++) { const st = names[k]; if (k) await o.page.evaluate(n => { if (game.at.name !== n) game.go(n); }, st); await o.page.evaluate(([st, style]) => { window.bot = game.stations[st].bot(style); window.botDone = false; game.noDraw = true; }, [st, A.style || 'good']); if (!A.noFirst) await shot(`${out}_${String(n++).padStart(2, '0')}.png`);
+      for (;;) { const r = await o.page.evaluate(([sec, dt, st]) => { game.noDraw = true; const t1 = game.t + sec; while (game.t < t1) { if (!window.botDone) { const b = window.bot.next(); if (b.done) window.botDone = true; } game.frame(dt); if (window.botDone) break; } return { done: window.botDone, at: game.at.name }; }, [Math.min(every, left), dt, st]); left -= every; if (r.done || left <= 0) { if (left <= 0 && !r.done) console.log('stopped: bot still running after max seconds'); break; } await shot(`${out}_${String(n++).padStart(2, '0')}.png`); }
+      if (A.tail) { await o.page.evaluate(([s, dt]) => { game.noDraw = true; const t1 = game.t + s; while (game.t < t1) game.frame(dt); }, [+A.tail, dt]); } await shot(`${out}_${String(n++).padStart(2, '0')}.png`); }
+    if (A.after) console.log('after', JSON.stringify(await o.page.evaluate(A.after))); console.log('batch', JSON.stringify(await o.page.evaluate('(() => { const b = {...game.batch}; b.pieces = b.pieces.length; b.lumps = b.lumps.map(l => [+l.x.toFixed(1), +l.z.toFixed(1), Math.round(l.mass)]); return b; })()')));
+  } catch (e) { console.log('FAILED', String(e.stack || e).slice(0, 3000)); code = 1; }
+  const E = bad(); if (E.length) { console.log('PAGE ERRORS', E.length, E.slice(0, 4).map(e => e.slice(0, 1800)).join('\n---\n')); code = 1; } await o.close(); free(); process.exit(code);
+})();

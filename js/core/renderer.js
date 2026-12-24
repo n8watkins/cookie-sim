@@ -17,7 +17,11 @@ void main(){
   #ifdef VERTEX_HOOK
   vertex(p,n);
   #endif
+  #ifdef KEEP_LOCAL
+  vO=aPos;
+  #else
   vO=p;
+  #endif
   if(uInst>0.5){ p=qrot(iB,p*iA.w)+iA.xyz; n=qrot(iB,n); }
   #ifdef WORLD_HOOK
   vec4 w=uModel*vec4(p,1.0); vec3 wn=mat3(uModel)*n; world(w.xyz,wn); vP=w.xyz; vN=wn; gl_Position=F_viewProj*w;
@@ -116,7 +120,7 @@ export class Item {
     this.mesh = mesh; this.mat = material; this.model = opts.model || m4.id(); this.visible = opts.visible !== false;
     this.uniforms = opts.uniforms || {}; this.shadow = opts.shadow !== false && !material.opts.noShadow && !material.opts.blend; this.env = opts.env !== false && !material.opts.noEnv && !material.opts.blend;
     this.main = opts.main !== false; this.order = opts.order || 0; this.name = opts.name || material.name; this.instances = opts.instances || null; // {vao?, count}
-    this.update = opts.update || null;
+    this.update = opts.update || null; this.bound = opts.bound || null; // [x, y, z, radius] in world cm: skipped when outside the picture
   }
 }
 
@@ -374,7 +378,7 @@ export class Renderer {
         const u = (x + 0.5) / n * 2 - 1, v = (y + 0.5) / n * 2 - 1; const k = 1 / Math.pow(1 + u * u + v * v, 1.5);
         const d = [[1, -v, -u], [-1, -v, u], [u, 1, v], [u, -1, -v], [u, -v, 1], [-u, -v, -1]][f]; const [dx, dy, dz] = v3.norm(d);
         const basis = [0.282095, 0.488603 * dy, 0.488603 * dz, 0.488603 * dx, 1.092548 * dx * dy, 1.092548 * dy * dz, 0.315392 * (3 * dz * dz - 1), 1.092548 * dx * dz, 0.546274 * (dx * dx - dy * dy)];
-        const i = (y * n + x) * 4; for (let b = 0; b < 9; b++) for (let c = 0; c < 3; c++) acc[b * 3 + c] += Math.min(px[i + c], 40) * basis[b] * k; wsum += k;
+        const i = (y * n + x) * 4; for (let b = 0; b < 9; b++) for (let c = 0; c < 3; c++) { const q = px[i + c]; if (q > 0) acc[b * 3 + c] += Math.min(q, 40) * basis[b] * k; } wsum += k; // a NaN fails the test and is left out
       }
     }
     const norm = 4 * Math.PI / wsum; const A = [Math.PI, 2.094395, 2.094395, 2.094395, 0.785398, 0.785398, 0.785398, 0.785398, 0.785398]; const B = [0.282095, 0.488603, 0.488603, 0.488603, 1.092548, 1.092548, 0.315392, 1.092548, 0.546274];
@@ -395,7 +399,7 @@ export class Renderer {
     this._writeView({ view, proj: pj, vp, inv: m4.inv(vp), prev: this.prevVP || vpU, eye: c.pos, dir, w: this.rw, h: this.rh, jx, jy, tan: Math.tan(c.fov / 2) });
     for (const h of this.hooks.beforeMain) h(this);
     bindFbo(f.g); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 1); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 1]); gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 1]); gl.clearBufferfv(gl.COLOR, 2, [0.5, 0.5, 1, 1]);
-    const opaque = this.items.filter(i => i.visible && i.main && !i.mat.opts.blend).sort((a, b) => a.order - b.order);
+    const see = this._seer(c, view, asp); const opaque = this.items.filter(i => i.visible && i.main && !i.mat.opts.blend && see(i)).sort((a, b) => a.order - b.order);
     for (const it of opaque) this._draw(it, 'MAIN');
     const du = { uInvVP: m4.inv(vp), uNF: [c.near, c.far] };
     const projK = this.rh / (2 * Math.tan(c.fov / 2));
@@ -404,7 +408,7 @@ export class Renderer {
     pass(this.p.aoBlur, f.ao2, { ...du, uAOTex: t.ao, uDepth: t.depth, uRes: ar, uDir: [1, 0] }); pass(this.p.aoBlur, f.ao, { ...du, uAOTex: t.ao2, uDepth: t.depth, uRes: ar, uDir: [0, 1] });
     pass(this.p.combine, f.scene, { uDirect: t.direct, uIndirect: t.indirect, uAOTex: t.ao });
     for (const h of this.hooks.afterOpaque) h(this);
-    const blend = this.items.filter(i => i.visible && i.mat.opts.blend).sort((a, b) => a.order - b.order);
+    const blend = this.items.filter(i => i.visible && i.mat.opts.blend && see(i)).sort((a, b) => a.order - b.order);
     if (blend.length) {
       if (blend.some(b => b.mat.opts.refract)) { pass(this.p.copy, f.refr, { uSrc: t.scene }); genMips(t.refr); }
       resetProgramCache(); bindFbo(f.sceneD); gl.enable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.BLEND);
@@ -426,6 +430,7 @@ export class Renderer {
     const g = this.grade, norm = 1 / Math.max(1, L.length); 
     pass(this.p.final, this.finalTarget || null, { uSharp: outT, uBlur: t.bok2, uBloom: L[0].b, uBloomWide: L[Math.min(2, L.length - 2)].b, uOut: ro, uGrade: [g.exposure, g.bloom, g.vignette, g.grain], uGrade2: [g.chroma, g.sharpen, g.saturation, g.contrast], uTint: g.tint, uTime: this.time, uFade: g.fade, uFadeCol: g.fadeCol, uDof: dof ? 1 : 0, uBloomNorm: norm }, this.ow, this.oh);
   }
+  _seer(c, view, asp) { const ty = Math.tan(c.fov / 2), tx = ty * asp, ky = Math.hypot(1, ty), kx = Math.hypot(1, tx); return it => { const b = it.bound; if (!b) return true; const p = m4.point(view, b), z = -p[2], r = b[3]; return z + r > c.near && Math.abs(p[0]) - z * tx < r * kx && Math.abs(p[1]) - z * ty < r * ky; }; }
   /** Pointer position in CSS pixels (relative to canvas) -> world ray */
   ray(x, y, w, h) { const nx = x / w * 2 - 1, ny = 1 - y / h * 2; const inv = (this.viewU || this._viewNow()).inv; const a = m4.point(inv, [nx, ny, -1]), b = m4.point(inv, [nx, ny, 1]); return { o: a, d: v3.norm(v3.sub(b, a)) }; }
   _viewNow() { const c = this.camera; const vp = m4.mul(m4.persp(c.fov, this.ow / this.oh, c.near, c.far), m4.look(c.pos, c.target, c.up)); return { vp, inv: m4.inv(vp) }; }

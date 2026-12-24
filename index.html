@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>When it goes quiet</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#050403">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display+SC:wght@700&family=Caveat:wght@500&display=swap">
+<style>
+html,body{margin:0;height:100%;background:#050403;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none;cursor:none}
+#glint{position:fixed;left:0;top:0;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;pointer-events:none;opacity:0;transition:opacity .25s;background:radial-gradient(circle,rgba(255,244,222,.95) 0,rgba(255,226,170,.55) 28%,rgba(255,206,130,.16) 55%,transparent 72%);mix-blend-mode:screen}
+#say{position:fixed;inset:0;display:none;align-items:center;justify-content:center;text-align:center;color:#d9c9ae;font:400 17px/1.5 Georgia,serif;padding:32px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="A kitchen at the end of an afternoon. Drag to use whatever is in focus; arrow keys and space work too."></canvas>
+<div id="glint"></div><div id="say" role="alert"></div><p class="sr" id="now" aria-live="polite"></p>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>

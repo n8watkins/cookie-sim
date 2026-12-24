@@ -78,9 +78,11 @@ export class CookieTwin {
 
 /** The oven as a thing with its own temperature, that loses heat when you open the door. */
 export class Oven {
-  constructor(set = 190, hot = [-1, -1]) { this.set = set; this.air = 22; this.tray = 22; this.door = 0; this.inside = false; this.hot = hot; this.loss = 0; }
+  constructor(set = 190, hot = [-1, -1]) { this.set = set; this.lit = true; this.cav = set; this.air = 22; this.tray = 22; this.door = 0; this.inside = false; this.hot = hot; }
+  /** cav: the oven itself. air: what the tray is standing in. */
   step(dt) {
-    if (this.inside) { const target = lerp(this.set, this.set * 0.42, clamp(this.door * 1.3, 0, 1)); const tau = this.door > 0.02 ? lerp(60, 16, clamp(this.door, 0, 1)) : 25; this.air += (target - this.air) * (1 - Math.exp(-dt / tau)); this.tray += ((this.air - 9) - this.tray) * (1 - Math.exp(-dt / 105)); }
+    const d = clamp(this.door, 0, 1), target = this.lit ? lerp(this.set, this.set * 0.42, clamp(d * 1.3, 0, 1)) : 23, tau = d > 0.02 ? lerp(60, 16, d) : this.lit ? 25 : 700; this.cav += (target - this.cav) * (1 - Math.exp(-dt / tau));
+    if (this.inside) { this.air = this.cav; this.tray += ((this.air - 9) - this.tray) * (1 - Math.exp(-dt / 105)); }
     else { this.air += (23 - this.air) * (1 - Math.exp(-dt / 6)); this.tray += (24 - this.tray) * (1 - Math.exp(-dt / 150)); }
   }
   /** Extra degrees at a spot on the tray (u, v in -1..1). */

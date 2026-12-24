@@ -4,9 +4,8 @@ import { Material, Item } from '../core/renderer.js';
 import { Geo, plane, roundedBox } from '../core/mesh.js';
 import { m4, v3, lerp, clamp, smooth } from '../core/mathx.js';
 
-export const COUNTER = { x0: -112, x1: 36, z0: -57, z1: 17 }; // the counter top is y = 0; the range stands at its right-hand end
-export const ROOM = { x0: -170, x1: 190, y0: -92, y1: 170, z0: -58, z1: 210 };
-export const WINDOW = { x: -24, y: 43, hx: 60, hy: 31, pitch: 40 };
+import { COUNTER, ROOM, WINDOW } from './layout.js';
+export { COUNTER, ROOM, WINDOW };
 
 const WALL = `
 uniform vec3 uColA,uColB; uniform float uTile;
@@ -30,8 +29,8 @@ const COUNTERF = `
 uniform float uWet;
 void surface(inout Surf s,in V v){
   vec3 p=v.P; vec2 q=p.xz; // honed soapstone: soft charcoal, chalky veins, the odd flour-catching scratch
-  float w=nfbm(vec3(q*0.012,0.2)); vec2 qq=q+vec2(w,nfbm(vec3(q*0.012+3.0,0.6)))*34.0; float ve=abs(gn2(qq*0.035)+0.35*gn2(qq*0.09+4.0)); float vein=pow(1.0-smoothstep(0.0,0.060,ve),2.2)*smoothstep(-0.2,0.5,gn2(q*0.03+8.0)); float fine=pow(1.0-smoothstep(0.0,0.035,abs(gn2(qq*0.13+20.0))),3.0)*0.35;
-  float cloud=0.5+0.9*nfbm(vec3(q*0.03,0.8)); vec3 c=mix(vec3(0.030,0.033,0.036),vec3(0.062,0.066,0.068),cloud); c=mix(c,vec3(0.30,0.31,0.30),sat(vein*0.55+fine*0.35)); float sp=N3(vec3(q*0.55,0.4)).g; c*=0.86+0.28*sp; s.albedo=c;
+  float w=nfbm(vec3(q*0.010,0.2)); vec2 qq=mat2(0.88,0.47,-0.47,0.88)*q+vec2(w,nfbm(vec3(q*0.010+3.0,0.6)))*17.0; float ve=abs(gn2(qq*vec2(0.016,0.052))+0.10*gn2(qq*0.11+4.0)); float vein=pow(1.0-smoothstep(0.0,0.085,ve),1.6)*smoothstep(-0.05,0.55,gn2(qq*vec2(0.012,0.03)+8.0)); float fine=pow(1.0-smoothstep(0.0,0.03,abs(gn2(qq*vec2(0.05,0.15)+20.0))),2.0)*0.22*smoothstep(0.0,0.5,gn2(q*0.04+2.0));
+  float cloud=0.5+0.9*nfbm(vec3(q*0.03,0.8)); vec3 c=mix(vec3(0.030,0.033,0.036),vec3(0.062,0.066,0.068),cloud); c=mix(c,vec3(0.19,0.20,0.195),sat(vein*0.50*(0.6+0.8*N3(vec3(q*0.12,0.2)).r)+fine*0.35)); float sp=N3(vec3(q*0.55,0.4)).g; c*=0.86+0.28*sp; s.albedo=c;
   s.rough=0.42+0.16*N3(vec3(q*0.021,0.3)).r+0.10*(sp-0.5)-0.02*vein; float a0=N3(vec3(q*0.35,0.9)).g; s.N=normalize(v.N+0.010*vec3(N3(vec3(q*0.35+vec2(0.02,0),0.9)).g-a0,0.0,N3(vec3(q*0.35+vec2(0,0.02),0.9)).g-a0)*6.0); s.Nd=v.N; s.spec=0.5; }`;
 
 /** The day, from mid-afternoon (0) to blue dusk (1). Everything about the light comes from here. */
@@ -63,7 +62,7 @@ export function buildRoom(r) {
   rect(X0, W.x - W.hx, Y0, Y1); rect(W.x + W.hx, X1, Y0, Y1); rect(W.x - W.hx, W.x + W.hx, Y0, W.y - W.hy); rect(W.x - W.hx, W.x + W.hx, W.y + W.hy, Y1);
   const items = {}; items.walls = r.add(new Item(g.build(), mats.wall, { name: 'walls' })); items.back = r.add(new Item(b.build(), mats.tile, { name: 'back' }));
   mats.glow.uniforms.uWinRect = [W.x, W.y, W.hx, W.hy]; items.window = r.add(new Item(plane([W.x, W.y, Z0 - 15], [W.hx + 14, 0, 0], [0, W.hy + 14, 0], [0, 0, 1]).build(), mats.glow, { name: 'window', shadow: false }));
-  const fr = new Geo(), bar = (x, y, sx, sy, d = 5) => fr.add(roundedBox([sx, sy, d], 0.45, 2), m4.trs([x, y, Z0 - 2])); for (let i = -1; i <= 1; i += 2) bar(W.x + i * W.pitch / 2, W.y, 3.0, W.hy * 2); bar(W.x, W.y + W.hy * 0.22, W.hx * 2, 2.1, 4); bar(W.x, W.y - W.hy, W.hx * 2 + 6, 5); bar(W.x, W.y + W.hy, W.hx * 2 + 6, 5); bar(W.x - W.hx, W.y, 5, W.hy * 2); bar(W.x + W.hx, W.y, 5, W.hy * 2);
+  const fr = new Geo(), bar = (x, y, sx, sy, d = 5) => fr.add(roundedBox([sx, sy, d], 0.45, 2), m4.trs([x, y, Z0 - 2])); for (let i = -4; i <= 4; i++) if (Math.abs(i * W.pitch) < W.hx - 4) bar(W.x + i * W.pitch, W.y, 3.0, W.hy * 2); bar(W.x, W.y + W.hy * 0.22, W.hx * 2, 2.1, 4); bar(W.x, W.y - W.hy, W.hx * 2 + 6, 5); bar(W.x, W.y + W.hy, W.hx * 2 + 6, 5); bar(W.x - W.hx, W.y, 5, W.hy * 2); bar(W.x + W.hx, W.y, 5, W.hy * 2);
   fr.add(roundedBox([W.hx * 2 + 16, 2.2, 13], 0.6, 2), m4.trs([W.x, W.y - W.hy - 2.4, Z0 + 4.5])); items.frame = r.add(new Item(fr.build(), mats.frame, { name: 'frame', shadow: false }));
   const C = COUNTER; items.counter = r.add(new Item(roundedBox([C.x1 - C.x0, 4, C.z1 - C.z0], 0.35, 3).build(), mats.counter, { model: m4.trs([(C.x0 + C.x1) / 2, -2, (C.z0 + C.z1) / 2]), name: 'counter' }));
   r.window = { center: [W.x, W.y, Z0], halfW: W.hx, halfH: W.hy, axis: 1, pitch: W.pitch, enabled: true }; r.env.min = [X0, Y0, Z0]; r.env.max = [X1, Y1, Z1];

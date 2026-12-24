@@ -140,14 +140,15 @@ they want can shut the oven door in about two and a half.
     it open, until the strings cool and part.
 13. **Eyes closed** (12 s). Pull the half towards you, off the bottom edge. The picture shuts to the dim red of light through
     eyelids, and jolts. The rim is enormous. The middle is half as loud. The heart, if you left it soft, is silent.
-14. **The turn** (as long as you like). Your eyes open on the bitten half, lying where the knob was in the first shot, at the
-    same size, with the oven glass behind it. Left alone it creeps round a few degrees, the bite half heals, and it springs
-    back. Put a finger on it and turn it as you turned the knob: one way it un-bakes, the fizz comes back, the lakes stiffen
-    into the shards you cut, down to a raw lump; the other way it dries and blackens in silence. Behind it, through the glass,
+14. **The turn** (as long as you like). Your eyes open on the bitten half, its broken face to you, where the knob was in the
+    first shot and at the same size, with the oven glass behind it. Left alone it leans a few degrees, the bite half heals, and
+    it springs back. Put a finger on it and turn it as you turned the knob. The half only gives a few degrees; what turns is
+    its time. One way it un-bakes: your thumbprint goes first, then the wet heart widens, the fizz comes back, the lakes
+    stiffen into the shards you cut, down to a raw lump. The other way it dries and blackens in silence. Behind it, through the glass,
     is the same cookie *as it looked at that second*. The good ones are where the sound stops. Let go and it winds back to
     yours, and the bite returns last, with its crunch.
-15. **Off** (12 s). The same arc, back to nothing. The breath of the fire stops. The one wide shot: the counter as you left it, in
-    whatever light you left yourself, and a card with the cookie's butter ring on it and a few lines in ink saying what you
+15. **Off** (12 s). The same arc, back to nothing. The breath of the fire stops. One step back, mostly silhouette: the things
+    you touched, as you left them, in whatever light you left yourself, and a card with the cookie's butter ring on it and a few lines in ink saying what you
     did. *Butter, six seconds into the quiet. Nine cuts, one left whole. An hour of light. Out before the last crackle.* No
     grams, no verdict. The recipe is what you made, not what you followed.
 
@@ -183,6 +184,32 @@ game gives you.
 **Every quiet has something to see**, for people playing muted. While water is leaving, every highlight on the food trembles
 and bubbles burst at the rim. When it stops, they go still.
 
+## Staging
+
+Rules that came out of test renders, not opinion.
+
+- **The hand is out of frame, not missing.** No tool's end is ever visible. Every handle runs off the edge of the picture on the
+  side you would be holding it from.
+- **One light tells the truth.** A small white lamp under the range hood never changes. It is what you see true colour by when
+  you open the door an inch, and what the turn is lit by. The fire and the day both lie about colour.
+- **Wet is a mirror, so give it something to mirror.** The oven is lit by a wide glowing element low on its back wall, and the
+  lens sits at a shallow angle. A bulb only makes sparkles; a strip shows the exact shape of the wet patch.
+- **Look into the pan from about 45 degrees.** From pan height the wall hides the butter. Keep the glassy boil short, dense and
+  mostly heard; get to the foam.
+- **Only chocolate makes strings.** Three to six, opaque and brown, fat at the root and hair-thin in the middle. Crumb tears and
+  drops crumbs. Anything else looks like melted cheese.
+- **Only the yolk falls through focus.** The shell cracks close up, opens at the top edge out of focus, and the white arrives as
+  a wet skin on the sugar.
+- **Flour comes from a tin cup** whose lip just enters the picture, and lands as a slump. It hangs in the air only inside the
+  window's beam, for about two seconds.
+- **Raw lumps are solid** things with the real shards sticking out of them.
+- **Look after the places where things touch:** the grease creeping into the paper, the butter's curved edge on the enamel, the
+  dark wet line under a lump, the crumbs left behind.
+- **Sizes in millimetres, never by eye.** Sugar grain 0.5, salt flake 3, pores 0.3 to 1, thumb ridges 0.5, depth in focus about 10.
+- **The pan goes on darkening after it leaves the flame,** where you can see it. That is the rehearsal for the tray.
+- **A weak machine loses resolution first, then blur, then soft shadows.** Never the wet highlight, the crumb, or the answer
+  under the finger in the same frame. Thirty frames a second is plenty at the oven, where everything is slow.
+
 ## What was cut, and why
 
 - **Scores, stars, timers, thermometers, doneness bars.** Put a number on screen and people watch the number.
@@ -214,3 +241,6 @@ Four designers with different obsessions (crumb, hearth, lens, hands) pitched bl
 title are the lens pitch. The knob, the turn and "one cause, one mark" are the crumb pitch. The hands are from the hands
 pitch, and the sandcastle and the missing cookie are from the hearth pitch. My own pitch came last. The ink on the card
 survived it.
+
+The technical artist did not argue, but rendered: nine door times on the simulation, a thumbprint in butter and in chocolate, foam
+parting in a pan, strings across a break, raw lumps. Most of *Staging* is what those pictures showed.

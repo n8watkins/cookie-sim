@@ -104,13 +104,14 @@ uniform vec2 uSize; uniform float uSeed; out vec4 o; void main(){ vec2 p=(uv-0.5
 const SHOW_FS = `uniform sampler2D uA,uE; out vec4 o; void main(){ vec4 a=texelFetch(uA,ivec2(gl_FragCoord.xy),0),e=texture(uE,uv); o=vec4(a.x,a.w,e.y,e.x); }`;
 
 // ---- chocolate pieces: rigid bodies carried by the dough
+// position, turn, and 1 + how far it has ever melted (0 = still the shard you cut). A chip near the top feels the oven, a buried one feels the dough.
 const CHUNKMOVE_FS = `
-uniform sampler2D uP,uD,uA,uT; uniform vec2 uSize; out vec4 o;
-void main(){ vec4 p=texelFetch(uP,ivec2(gl_FragCoord.xy),0); vec4 t=texelFetch(uT,ivec2(0,int(gl_FragCoord.x)),0); if(p.w<0.5){ o=p; return; } vec2 d=texture(uD,p.xy/uSize+0.5).xy; float z=t.x; p.xy+=clamp(d,-0.15,0.15)*(1.5*z*(2.0-z))*0.95; p.z+=d.x*0.35*(fract(t.y*7.0)-0.5); o=p; }`;
+uniform sampler2D uP,uD,uA,uB,uT; uniform vec2 uSize; out vec4 o;
+void main(){ vec4 p=texelFetch(uP,ivec2(gl_FragCoord.xy),0); vec4 t=texelFetch(uT,ivec2(0,int(gl_FragCoord.x)),0); if(p.w<0.5){ o=p; return; } vec2 u=p.xy/uSize+0.5; vec2 d=texture(uD,u).xy; vec4 b=texture(uB,u); float z=t.x; p.xy+=clamp(d,-0.15,0.15)*(1.5*z*(2.0-z))*0.95; p.z+=d.x*0.35*(fract(t.y*7.0)-0.5); p.w=max(p.w,1.0+smoothstep(31.0,37.0,mix(b.x,b.y,0.38*z))); o=p; }`;
 const CHUNK_VS = `
-uniform sampler2D uP,uT,uS,uB; uniform vec2 uSize; uniform vec4 uRegion; out vec2 vL; flat out vec4 vQ; flat out int vId; flat out vec4 vS;
+uniform sampler2D uP,uT,uS; uniform vec2 uSize; uniform vec4 uRegion; out vec2 vL; flat out vec4 vQ; flat out int vId; flat out vec4 vS;
 void main(){ int id=gl_InstanceID; vec4 p=texelFetch(uP,ivec2(id,0),0); vec4 t=texelFetch(uT,ivec2(0,id),0); vec4 s=texelFetch(uT,ivec2(1,id),0); vec2 c=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.0-1.0; float R=s.x+0.45; vec2 w=p.xy+c*R; vL=c*R; vId=id;
-  vec2 u=p.xy/uSize+0.5; vec4 sh=textureLod(uS,u,0.0); float H=sh.x*sh.y; vec4 b=textureLod(uB,u,0.0); float top=min(t.x*H+s.y*0.5,H+s.y*0.42); top=max(top,s.y*0.75); vQ=vec4(top,H,p.z,b.x); vS=vec4(s.xy,t.y,p.w); gl_Position=p.w<0.5?vec4(9,9,9,1):vec4((w-uRegion.xy)/uRegion.zw*2.0,0.0,1.0); }`;
+  vec2 u=p.xy/uSize+0.5; vec4 sh=textureLod(uS,u,0.0); float H=sh.x*sh.y; float top=min(t.x*H+s.y*0.5,H+s.y*0.42); top=max(top,s.y*0.75); vQ=vec4(top,H,p.z,p.w-1.0); vS=vec4(s.xy,t.y,p.w); gl_Position=p.w<0.5?vec4(9,9,9,1):vec4((w-uRegion.xy)/uRegion.zw*2.0,0.0,1.0); }`;
 const CHUNK_FS = `
 uniform sampler2D uT; in vec2 vL; flat in vec4 vQ; flat in int vId; flat in vec4 vS; out vec4 o;
 void main(){ float c=cos(vQ.z),s=sin(vQ.z); vec2 p=vec2(c*vL.x+s*vL.y,-s*vL.x+c*vL.y); float d=-9.0;
@@ -127,13 +128,13 @@ export class TraySim {
     this.i = { A: 0, B: 0, M: 0 }; this.S = tex2D(w, h, 'rgba16f'); this.fS = fbo({ color: [this.S] }); this.het = tex2D(w, h, 'r16f', { filter: 'nearest' }); this.fHet = fbo({ color: [this.het] });
     this.p = { stamp: fullProgram('tray/stamp', STAMP_FS), prep: fullProgram('tray/prep', PREP_FS), flow: fullProgram('tray/flow', FLOW_FS), react: fullProgram('tray/react', REACT_FS), move: fullProgram('tray/move', MOVE_FS), het: fullProgram('tray/het', HET_FS), show: fullProgram('tray/show', SHOW_FS), cmove: fullProgram('tray/cmove', CHUNKMOVE_FS), chunk: new Program('tray/chunk', CHUNK_VS, CHUNK_FS) };
     this.common = { uSize: [TRAY_W, TRAY_D], uPx: [1 / w, 1 / h], uDx: TRAY_W / w };
-    this.maxChunks = 320; this.chunkData = new Float32Array(this.maxChunks * 5 * 4); this.chunkPos = new Float32Array(this.maxChunks * 4); this.nChunks = 0;
+    this.lumpTab = new Float32Array(32 * 4); this.maxChunks = 320; this.chunkData = new Float32Array(this.maxChunks * 5 * 4); this.chunkPos = new Float32Array(this.maxChunks * 4); this.nChunks = 0;
     this.chunkTab = tex2D(5, this.maxChunks, F, { filter: 'nearest' }); this.cp = new PingPong(this.maxChunks, 1, [F], { filter: 'nearest' });
     this.chunkMap = tex2D(this.synW, this.synH, 'rgba16f'); this.chunkFbo = fbo({ color: [this.chunkMap] });
     this.reset();
   }
   reset(dough = {}, seed = 1) {
-    this.dough = { ...DOUGH, ...dough }; this.f = factors(this.dough); this.balls = []; this.nChunks = 0; this._uploaded = 0; this.time = 0; this.seed = seed;
+    this.dough = { ...DOUGH, ...dough }; this.f = factors(this.dough); this.balls = []; this.lumpTab.fill(0); this.nChunks = 0; this._uploaded = 0; this.time = 0; this.seed = seed;
     for (const i of [0, 1]) { bindFbo(this.F.AD[i]); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 1]); gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]); bindFbo(this.F.BCE[i]); gl.clearBufferfv(gl.COLOR, 0, [22, 22, 0, 0]); gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]); gl.clearBufferfv(gl.COLOR, 2, [0, 0, 0, 0]); bindFbo(this.F.M[i]); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); }
     this.cp.clear(); pass(this.p.het, this.fHet, { uSize: this.common.uSize, uSeed: seed * 3.7 % 91 }); this._show(); this._clearChunkMap(); this.dirty = true;
   }
@@ -145,7 +146,7 @@ export class TraySim {
   addBall(b) {
     const a = this.i.A, bb = this.i.B, idx = this.balls.length; const tgt = fbo({ color: [this.T.A[1 - a], this.T.B[1 - bb], this.T.C[1 - bb], this.T.E[1 - bb]] });
     pass(this.p.stamp, tgt, { ...this.common, uA: this.A, uB: this.B, uC: this.C, uE: this.E, uBall: [b.x, b.z, b.r, b.h], uBall2: [b.seed, b.T ?? this.f.T0, idx + 1, b.rough ?? 1], uBall3: [b.axis || 0, b.squash || 0, 0, 0] });
-    freeFbo(tgt); this.i.A = 1 - a; this.i.B = 1 - bb; this.balls.push(b);
+    freeFbo(tgt); this.i.A = 1 - a; this.i.B = 1 - bb; this.balls.push(b); this.lumpTab.set([b.x, b.z, (b.seed * 13.7) % 61, (b.seed * 7.3) % 47], ((idx + 1) & 31) * 4);
     for (const c of b.chunks || []) { if (this.nChunks >= this.maxChunks) break; const i = this.nChunks++; const Q = this.chunkData, o = i * 20; Q[o] = c.z01; Q[o + 1] = c.seed; Q[o + 2] = idx; Q[o + 3] = 0; Q[o + 4] = c.size; Q[o + 5] = c.thick; Q[o + 6] = 0; Q[o + 7] = 0; for (let k = 0; k < 6; k++) { const pl = c.planes[k % c.planes.length]; Q[o + 8 + k * 2] = pl[0]; Q[o + 9 + k * 2] = pl[1]; } this.chunkPos.set([b.x + c.x, b.z + c.z, c.rot, 1], i * 4); }
     this._uploadChunks(); this._show(); this.dirty = true; return idx;
   }
@@ -160,14 +161,14 @@ export class TraySim {
     for (let i = 0; i < sub; i++) { pass(this.p.flow, this.F.AD[1 - this.i.A], { ...U, uA: this.A, uD: this.Dt, uHet: this.het, uDt: h }); flip(); }
     pass(this.p.move, this.F.M[1 - this.i.M], { ...U, uA: this.A, uD: this.Dt, uE: this.E, uM: this.M }); this.i.M = 1 - this.i.M;
     pass(this.p.react, this.F.BCE[1 - this.i.B], { ...U, uDt: dt, uA: this.A, uD: this.Dt, uB: this.B, uC: this.C, uE: this.E, uEnv: [env.tray, env.air, 0, env.cooling ? 1 : 0], uG: [f.gk, f.setk, f.brown, f.skk], uHot: [...(env.hot || [-0.7, -0.7]), env.hotK ?? 1, 0] }); this.i.B = 1 - this.i.B;
-    if (this.nChunks) { pass(this.p.cmove, this.cp.writeFbo, { uP: this.cp.read[0], uD: this.Dt, uA: this.A, uT: this.chunkTab, uSize: U.uSize }); this.cp.swap(); }
+    if (this.nChunks) { pass(this.p.cmove, this.cp.writeFbo, { uP: this.cp.read[0], uD: this.Dt, uA: this.A, uB: this.B, uT: this.chunkTab, uSize: U.uSize }); this.cp.swap(); }
     this._show(); this.dirty = true;
   }
   /** Rasterise chocolate pieces to a distance map. region: [cx, cz, w, d] in tray cm; into: optional {fbo} of another size. */
   drawChunks(region = [0, 0, TRAY_W, TRAY_D], into = null) {
     const F = into || this.chunkFbo; bindFbo(F); gl.clearBufferfv(gl.COLOR, 0, [0.42, 0, 0, 0]); if (!this.nChunks) return;
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendEquation(gl.MIN); gl.blendFunc(gl.ONE, gl.ONE);
-    this.p.chunk.use().set({ uP: this.cp.read[0], uT: this.chunkTab, uS: this.S, uB: this.B, uSize: this.common.uSize, uRegion: region });
+    this.p.chunk.use().set({ uP: this.cp.read[0], uT: this.chunkTab, uS: this.S, uSize: this.common.uSize, uRegion: region });
     gl.bindVertexArray(emptyVAO()); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.nChunks); gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND);
   }
 }
@@ -180,6 +181,6 @@ export function shard(rand, size) {
 export function mound(mass) { const k = Math.cbrt(mass / 48.6); return { r: 2.55 * k, h: 2.85 * k }; }
 export function makeBall(x, z, seed, opts = {}) {
   const rand = rng(seed * 7919 + 13); const m = mound(opts.mass || 48.6 * rand.range(0.93, 1.07)); const chunks = []; const n = opts.chunks ?? 13;
-  for (let i = 0; i < n; i++) { const a = i * 2.39996 + rand() * 0.9, q = Math.sqrt((i + 0.35) / n) * m.r * 0.86; const big = rand(); const size = (big > 0.72 ? rand.range(0.62, 0.92) : rand.range(0.26, 0.60)) * (opts.chunkSize || 1); chunks.push({ x: Math.cos(a) * q, z: Math.sin(a) * q, z01: Math.pow(rand(), 0.55), rot: rand() * 6.283, size, thick: rand.range(0.5, 0.85), planes: shard(rand, size), seed: rand() }); }
+  for (let i = 0; i < n; i++) { const a = i * 2.39996 + rand() * 0.9, q = Math.sqrt((i + 0.35) / n) * m.r * 0.86; const big = rand(); const size = (big > 0.72 ? rand.range(0.62, 0.92) : rand.range(0.26, 0.60)) * (opts.chunkSize || 1); chunks.push({ x: Math.cos(a) * q, z: Math.sin(a) * q, z01: rand() < 0.5 ? rand.range(0.8, 1) : Math.pow(rand(), 0.6) * 0.85, rot: rand() * 6.283, size, thick: rand.range(0.5, 0.85), planes: shard(rand, size), seed: rand() }); }
   return { x, z, r: m.r, h: m.h, seed: rand() * 50, rough: opts.rough ?? 1, axis: rand() * 6.283, squash: rand.range(0, 0.16), chunks };
 }
