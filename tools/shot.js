@@ -1,0 +1,11 @@
+// usage: node tools/shot.js scene.js out.png [w h]   scene.js exports: async (page, shot) => {}
+const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path');
+const ROOT = path.resolve(__dirname, '..');
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2' };
+function serve() { return new Promise(res => { const s = http.createServer((q, r) => { const f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0])); if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' }); fs.createReadStream(f).pipe(r); }); s.listen(0, '127.0.0.1', () => res(s)); }); }
+module.exports.open = async function open({ page: pagePath = 'tools/dev.html', w = 1280, h = 720, dpr = 1, quiet = false } = {}) {
+  const s = await serve(); const b = await chromium.launch({ args: ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] }); const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr }); const page = await ctx.newPage(); page.setDefaultTimeout(600000);
+  const errors = []; page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text()); if (!quiet) console.log('[' + m.type() + ']', m.text().slice(0, 3000)); }); page.on('pageerror', e => { errors.push(String(e.stack || e)); console.log('[pageerror]', String(e.stack || e).slice(0, 4000)); });
+  await page.goto(`http://127.0.0.1:${s.address().port}/${pagePath}`); return { page, errors, url: `http://127.0.0.1:${s.address().port}/`, close: async () => { await b.close(); s.close(); } };
+};
+if (require.main === module) (async () => { const [, , scene, out, w, h] = process.argv; const o = await module.exports.open({ w: +(w || 1280), h: +(h || 720) }); try { await o.page.waitForFunction('window.ready'); await require(path.resolve(scene))(o.page, async f => { await o.page.screenshot({ path: f || out }); }); } finally { await o.close(); } })().catch(e => { console.error(String(e.stack || e).slice(0, 6000)); process.exit(1); });

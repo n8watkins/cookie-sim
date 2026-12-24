@@ -1,0 +1,5 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>dev</title><style>html,body{margin:0;background:#000;height:100%}canvas{display:block;width:100%;height:100%}</style></head><body><canvas id="c"></canvas><script type="module">
+import * as GL from '../js/core/gl.js'; import * as X from '../js/core/mathx.js'; import '../js/core/shaderlib.js'; import * as R from '../js/core/renderer.js'; import * as M from '../js/core/mesh.js'; import * as T from '../js/core/textures.js';
+import * as Tray from '../js/sim/tray.js'; import * as Skin from '../js/sim/doughskin.js'; import * as Relief from '../js/sim/relief.js'; import * as Room from '../js/world/room.js';
+Object.assign(window,{GL,X,R,M,T,Tray,Skin,Relief,Room}); window.ready=true;
+</script></body></html>
