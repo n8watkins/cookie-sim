@@ -117,6 +117,9 @@ true. If you need a word that is not there, add it to that table with its units.
 
 **Sound follows the picture's numbers.** One simulation drives both, in the same frame. Never play a sound for something that is not there.
 
+`node tools/listen.js "pan.boil level=.8 pops=40 t=3" out=shots/a` renders any words through the real mix and draws and measures what comes out; `node tools/listen.js table` checks
+every word against the loudness it should have. How to make a new word is at the top of `js/audio/synth.js`.
+
 ## Staging, in short
 
 - What is sharp is what you touch. No arrows, no meters, no text, no interface.
