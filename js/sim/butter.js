@@ -121,7 +121,7 @@ void main(){ ivec2 c=ivec2(gl_FragCoord.xy); vec4 r=vec4(h22(c+ivec2(3,71)),h22(
   float sp=length(d.zw),up=smoothstep(0.8,3.0,sp); vec2 v=d.zw*(0.42+0.30*g.w)*up*smoothstep(0.03,0.12,d.x); float rr=length(g.xy); v-=g.xy/max(rr,0.1)*smoothstep(4.0,14.0,sp)*1.4*smoothstep(0.5,3.0,rr); v-=sg*0.5*up; g.xy+=v*uDt; rr=length(g.xy); if(rr>8.75) g.xy*=8.75/rr; o=g; }`;
 const SPLAT_VS = `
 #include <hash>
-uniform sampler2D uP; uniform float uW,uPx,uSolids; out vec3 vK; void main(){ int n=textureSize(uP,0).x; ivec2 c=ivec2(gl_VertexID%n,gl_VertexID/n); vec4 g=texelFetch(uP,c,0); float in1=step(g.z,uSolids*1.02); float big=pow(g.w,3.5); float r=mix(0.013,0.050,big)*(0.6+0.4*smoothstep(g.z,g.z+0.25,uSolids)); vK=vec3(g.z*37.0,h21(c),r/uW*uPx); gl_Position=vec4(g.xy/uW*2.0,0.0,1.0); if(in1<0.5) gl_Position=vec4(3.0,3.0,0.0,1.0); gl_PointSize=max(2.0,r*2.6/uW*uPx); }`;
+uniform sampler2D uP; uniform float uW,uPx,uSolids; out vec3 vK; void main(){ int n=textureSize(uP,0).x; ivec2 c=ivec2(gl_VertexID%n,gl_VertexID/n); vec4 g=texelFetch(uP,c,0); float in1=step(g.z,uSolids*1.02); float big=pow(g.w,3.5); float r=mix(0.016,0.075,big)*(0.6+0.4*smoothstep(g.z,g.z+0.25,uSolids)); vK=vec3(g.z*37.0,h21(c),r/uW*uPx); gl_Position=vec4(g.xy/uW*2.0,0.0,1.0); if(in1<0.5) gl_Position=vec4(3.0,3.0,0.0,1.0); gl_PointSize=max(2.0,r*2.6/uW*uPx); }`;
 const SPLAT_FS = `
 #include <noise>
 in vec3 vK; out vec4 o; void main(){ vec2 q=(gl_PointCoord-0.5)*2.6; float a=atan(q.y,q.x); float r=length(q)*(1.0+0.30*sin(a*2.0+vK.x)+0.22*sin(a*3.0+vK.x*2.3)+0.14*sin(a*5.0+vK.x*1.7)); float k=smoothstep(1.05,1.05-min(0.9,1.2/max(vK.z,0.7)),r); o=vec4(k*min(1.0,vK.z*1.1),k*vK.y,0.0,1.0); }`;
