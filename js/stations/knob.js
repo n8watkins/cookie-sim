@@ -63,13 +63,15 @@ const g_angle = fire => LIGHT + (FULL - LIGHT) * fire;
 export class Off extends Dial {
   build() { const g = this.g; this.card = new Card(g); this.next = null; this.grab = { pos: FACE, r: 4.2 }; this.about = 'The knob again, with the fire still on. Turn it back to put the fire out.'; }
   begin() { this.card.item.visible = false; this.out = false; }
-  enter() { const g = this.g; this.out = false; this.back = false; this.a = g_angle(g.batch.fire); this.v = 0; this._show(); g.fadeIn(0.6); g.audio.muffle(0); g.audio.room.at('hob'); g.setDay(g.batch.day, { center: KNOB, extent: 24 }); g.hood(1); g.cam.to(FIRST, 1.4); this.card.write(g.batch); g.relight(); }
+  enter() { const g = this.g; this.out = this.back = this.stepped = this.fresh = false; this.a = g_angle(g.batch.fire); this.v = 0; this._show(); g.fadeIn(0.6); g.audio.muffle(0); g.audio.room.at('hob'); g.setDay(g.batch.day, { center: KNOB, extent: 24 }); g.hood(1); g.cam.to(FIRST, 1.4); this.card.write(g.batch); g.relight(); }
   move(f, dx, dy) { if (this.out) return; super.move(f, dx, dy); if (this.a < 0.1) this.kill(); else { const k = fireOf(this.a); this.g.range.setFire(0.25 + 0.75 * k); this.g.audio.fire.level(lerp(0.3, 1, k)); } }
-  down(f) { if (!this.out) super.down(f); }
-  up() { this.held = false; if (this.out && this.back) this.again(); }
+  down(f) { if (!this.out) super.down(f); else this.fresh = this.back; }
+  up() { this.held = false; if (this.out && !this.stepped) this.stepSoon(); else if (this.fresh) { this.fresh = false; this.again(); } } // only a press that began on the card asks for another evening
+  /** The view waits for the hand that put the fire out to let go. */
+  stepSoon() { const g = this.g; g.in(Math.max(0.2, 1.1 - (g.t - this.outAt)), () => { if (g.at === this && this.out && !this.stepped && !g.finger.down) { this.stepped = true; this.step(); } }); }
   kill() {
     const g = this.g; this.out = true; this.held = false; this.a = 0; this.outAt = g.t; g.audio.fire.level(0); g.audio.fire.tick(0.1); g.range.setFire(0); g.buzz(12); g.tell('The fire is out. ' + this.card.lines.join(' '));
-    g.save.bakes = (g.save.bakes || 0) + 1; g.save.last = { day: Date.now(), batch: g.batch }; g.store(); g.in(1.1, () => { if (g.at === this) this.step(); });
+    g.save.bakes = (g.save.bakes || 0) + 1; g.save.last = { day: Date.now(), batch: g.batch }; g.store(); if (!g.finger.down) this.stepSoon();
   }
   /** One step back: what you touched, as you left it, in what light there is. */
   step() {

@@ -29,7 +29,7 @@ const spent = k => k.set > 0.75 || k.rimBrown > 0.55;
  */
 const gapAt = (x, past) => Math.max(0.055, past ? 9 * Math.exp(-7.6 * x) : 4.4 * Math.exp(-6.3 * x));
 class Voice {
-  constructor(l) { this.l = l; this.s = 0; this.hi = 0; this.top = loudest(l); this.past = false; this.quiet = false; this.over = false; this.x = 0; this.acc = 0; this.due = 1; this.last = 0; this.n = 0; }
+  constructor(l) { this.l = l; this.s = 0; this.hi = 0; this.top = loudest(l); this.past = false; this.quiet = false; this.over = false; this.x = 0; this.acc = 0; this.due = 1; this.last = 0; this.n = 0; this.still = 0; }
   /** sec: oven seconds that went by */
   hear(k, sec) {
     this.s += (k.boil - this.s) * (1 - Math.exp(-sec / 14)); if (!this.past) { this.hi = Math.max(this.hi, this.s); this.top = Math.max(this.top * 0.9997, this.s); if (this.s < this.hi * 0.87 && (k.coin < 0.55 || (k.coin < 0.80 && this.hi > loudest(this.l) * 0.7))) { this.past = true; this.top = this.hi; } }
@@ -172,9 +172,9 @@ export class Glass extends Station {
     cap(g, this.mode || this.over || Math.abs(this.vx) + Math.abs(this.vz) > 0.6 || this.t < 2.2 || this.gapT > 0.02 ? 60 : 30);
     // ---- the lens: heavy, glides on, stops softly at the ends of the tray
     if (this.mode !== 'lens') { this.x += this.vx * dt; this.zc += this.vz * dt; const fr = Math.exp(-dt * 2.6); this.vx *= fr; this.vz *= fr; for (const [k, v, i] of [['x', 'vx', 0], ['zc', 'vz', 1]]) { const B = this.bound[i]; if (Math.abs(this[k]) > B) { this[k] += (Math.sign(this[k]) * B - this[k]) * damp(0.12, dt); this[v] *= Math.exp(-dt * 12); } } }
-    const cost = l => Math.hypot(l.x - this.x, (l.z - this.zc) * 1.25) - l.look.radius * 0.5 - (l === this.look ? 1.1 : 0); let best = null; for (const l of F.lumps) if (!best || cost(l) < cost(best)) best = l; if (best !== this.look) { this.look = best; this.quietT = 0; } const L = this.look; if (L) F.lens(L.x * 0.62 + this.x * 0.38, L.z, clamp(L.look.radius * 2 + 6.5, 13.5, 22));
+    const cost = l => Math.hypot(l.x - this.x, (l.z - this.zc) * 1.25) - l.look.radius * 0.5 - (l === this.look ? 1.1 : 0); let best = null; for (const l of F.lumps) if (!best || cost(l) < cost(best)) best = l; this.look = best; const L = this.look; if (L) F.lens(L.x * 0.62 + this.x * 0.38, L.z, clamp(L.look.radius * 2 + 6.5, 13.5, 22));
     // ---- every cookie has its own voice. You hear the one you look at
-    let fr = 0, fx = 0; const hush = 1 - 0.45 * gap; F.lumps.forEach((l, i) => { const v = this.voices[i]; if (sec > 0) v.hear(l.look, sec); const hit = !this.over && v.tick(dt, hush, R); if (l !== L) { if (v.x > 0) { const r = 1 / v.gap; fr += r; fx += r * clamp((l.x - this.x) / 12, -1, 1); } if (hit && v.n % 3 === 0) this._burst(l, v, 0.6, false); } else { if (hit) this._burst(l, v, 1, true); if (v.quiet || (v.past && v.x < 0.3)) this.quietT = v.last > 0 || v.quiet ? (hit ? 0 : this.quietT + dt) : 0; else this.quietT = 0; } });
+    let fr = 0, fx = 0; const hush = 1 - 0.45 * gap; F.lumps.forEach((l, i) => { const v = this.voices[i]; if (sec > 0) v.hear(l.look, sec); const hit = !this.over && v.tick(dt, hush, R); if (!this.over) v.still = !hit && (v.quiet || (v.past && v.x < 0.3)) ? v.still + dt : 0; if (l !== L) { if (v.x > 0) { const r = 1 / v.gap; fr += r; fx += r * clamp((l.x - this.x) / 12, -1, 1); } if (hit && v.n % 3 === 0) this._burst(l, v, 0.6, false); } else { if (hit) this._burst(l, v, 1, true); } }); if (L) this.quietT = this.voices[L.i].still; /* each cookie keeps its own count: a glance at a neighbour starts nothing over */
     if (fr > 0.05 && !this.over) A.oven.fizz({ rate: Math.min(60, fr), gain: clamp(0.10 + fr * 0.006, 0, 0.4) * hush, x: fx / fr });
     const V = L && this.voices[L.i]; this.stir *= Math.exp(-dt * 6); const live = V ? smooth(0, 0.5, V.x) : 0; U.uTremble += (Math.max(live * 0.9, this.stir) - U.uTremble) * damp(0.10, dt);
     // ---- the door: an inch, a catch, and then all the way

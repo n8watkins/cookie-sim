@@ -146,8 +146,10 @@ export class Lumps extends Station {
   move(f, dx, dy) {
     if (this.state !== 'press') return; if (dy > 0) this.held += dy / Math.min(this.g.w, this.g.h) * 2.2; this.y0 = Math.max(this.y0, f.y); const up = this.y0 - f.y, side = Math.abs(f.x - f.x0); if (up > Math.max(9, this.g.h * 0.018) || side > Math.max(26, this.g.h * 0.05)) this.pull(f);
   }
+  /** Nothing much is left to do here: the bowl is empty, or there is a proper tray of them. */
+  get finished() { return this.ready && (this.g.bowl.left < 1 || this.g.batch.lumps.length >= 4); }
   up(f) {
-    const s = this.state, g = this.g; if (s === 'press') { this.relax(); this.state = 'none'; } else if (s === 'pull') { if (this.over(this.target(f))) this.cancel(); else { this.tear(); this.dig.show(0, this.dig.R, 1, 1.7); this.drop(f); } } /* flicked out: it goes where it was sent */ else if (s === 'carry') this.drop(f); else if (s === 'rim') { this.state = 'none'; if (f.travel < 18 && this.ready) g.go(this.next); } else { if (s === 'paper' && f.travel < 10 && this.ready && g.bowl.left < 1) g.go(this.next); /* nothing left to do here: the whole tray will do */ this.state = 'none'; }
+    const s = this.state, g = this.g; if (s === 'press') { this.relax(); this.state = 'none'; } else if (s === 'pull') { if (this.over(this.target(f))) this.cancel(); else { this.tear(); this.dig.show(0, this.dig.R, 1, 1.7); this.drop(f); } } /* flicked out: it goes where it was sent */ else if (s === 'carry') this.drop(f); else if (s === 'rim') { this.state = 'none'; if (f.travel < 18 && this.ready) g.go(this.next); } else { if (s === 'paper' && f.travel < 10 && this.finished) g.go(this.next); /* enough on the tray: bare paper or the counter will do */ this.state = 'none'; }
   }
   /** Finger on bare paper: it gives, and comes back. */
   poke(p) { const l = { x: p[0], z: p[1], mass: 2, seed: 7 }; this.paper.land(l, 1.4); this.paper.list.at(-1).age = 0; const s = this.paper.list.at(-1); s.poke = true; this.g.in(0.5, () => { const i = this.paper.list.indexOf(s); if (i >= 0) { this.paper.list.splice(i, 1); this.paper.dirty = true; } }); }
@@ -251,6 +253,8 @@ export class Lumps extends Station {
     if (this.fall || this.state !== 'none' || this.settleBack) { this.rest = 0; return; } const k = Math.floor((t - 4) / 5.5); if (t < 4) { this.rest = -1; return; } if (k === this.rest) return; this.rest = k; if (k > 7) return;
     const b = this.batch, i = b.lumps.findIndex(l => { const m = mound(l.mass).r + 0.9; return !l.sat && (Math.abs(l.x) > 18 - m || Math.abs(l.z) > 13.5 - m); }); // one that was set down on the edge thinks better of it
     if (i >= 0) { const l = b.lumps[i], F = this.g.food, e = mound(l.mass).r + 1.4; b.lumps.splice(i, 1); F.unput(i); F._f = F._w = 99; this.paper.lift(l); const s = F.hold({ ...l, chunks: chunksOf(b, l) }), x = clamp(l.x, e - 18, 18 - e), z = clamp(l.z, e - 13.5, 13.5 - e), p = F.world(l.x, 0, l.z); l.sat = true; this.fall = { l, p, from: p, to: F.world(x, 0, z), x, z, v: [0, 0, 0], s, t: 0, q0: [0, 0], yaw: 0, speed: 0, miss: 0, hop: 0.34 }; F.holdAt(m4.trs(p)); this.crumbs.dirty = true; return; }
+    if (this.finished && !this.shove) { // a proper tray of them: the tray itself shifts, and its near rim is sharp for a moment
+      const g = this.g, S = g.cam.shot, rim = [TRAY[0], TRAY[1] + 1, TRAY[2] + 14.5]; this.shove = new Spring([0, 0], 3.2, 0.6); this.shove.v = [9, 0]; g.audio.tray.thud({ height: 0.25, mass: 0.6 }); g.cam.to({ ...S, focus: rim }, 0.9); g.in(1.9, () => { if (g.at === this && g.cam.shot.focus === rim) g.cam.to(S, 1.1); }); return; }
     if (this.dig.hurt && this.g.bowl.left > 5) this.sag = 0.5;
   }
 

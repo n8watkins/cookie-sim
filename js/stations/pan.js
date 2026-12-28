@@ -89,7 +89,7 @@ export class Pan extends Station {
 
   // ---------------------------------------------------------------- the lens
   lens(sec, cut) {
-    const g = this.g, on = this.where === 'plate' ? 'plate' : 'ring'; if (this.shotAt === on) return; this.shotAt = on; const a = on === 'plate' ? PAN_OFF : PAN_ON; g.cam.to(on === 'plate' ? { ...RING_SHOT, at: [a[0] - 1.6, a[1] + 0.9, a[2] - 0.4], w: 20.5, h: 13.2, dist: 39, focus: [a[0], a[1] + 0.6, a[2]], ex: 0.74 } : { ...RING_SHOT, at: [a[0] - 0.1, a[1] + 0.9, a[2] - 0.75], focus: [a[0], a[1] + 1.6, a[2] + 0.9] }, sec);
+    const g = this.g, on = this.where === 'plate' ? 'plate' : 'ring'; if (this.shotAt === on) return; this.shotAt = on; const a = on === 'plate' ? PAN_OFF : PAN_ON; g.cam.to(on === 'plate' ? { ...RING_SHOT, at: [a[0] - 1.6, a[1] + 0.9, a[2] - 0.4], w: 20.5, h: 13.2, dist: 39, focus: [a[0], a[1] + 0.6, a[2]], ex: 0.74 } : { ...RING_SHOT, at: [a[0] - 1.7, a[1] + 0.9, a[2] - 0.75], w: 19.6, focus: [a[0], a[1] + 1.6, a[2] + 0.9] }, sec);
     if (on === 'plate') g.setDay(g.batch.day, { center: [a[0], 3, a[2]], extent: 15 }); else if (!cut) g.setDay(g.batch.day, { center: [a[0], 4, a[2]], extent: 15 });
   }
 
@@ -102,7 +102,7 @@ export class Pan extends Station {
     if (!this.live) return; this.idles = 0; const h = this._onBlock(f);
     if (h) { // butter: it gives in this very frame
       const b = this.block; this.press = { lx: h.x, lz: h.z, D: 0.13, from: h.from, home: [b.x + (h.x * Math.cos(b.yaw) + h.z * Math.sin(b.yaw)), b.z + (-h.x * Math.sin(b.yaw) + h.z * Math.cos(b.yaw))], x: 0, z: 0, seed: this.R.range(0, 50), ang: 0.36 - b.yaw + this.R.range(-0.12, 0.12) - 0.25 }; this.press.x = this.press.home[0]; this.press.z = this.press.home[1]; this._stamp(); this.g.audio.pan.press(0.4); return; }
-    const p = f.onY(this.at[1] + 1); if (!p) return; this.held = { p0: p, at0: this.at.slice(), was: this.where, tap: true }; if (this.where === 'glide') { this.where = 'carry'; } this._nudge((p[0] - this.at[0]) * 22, (p[2] - this.at[2]) * 22, 0.045); this.jv -= 1.2;
+    const p = f.onY(this.at[1] + 1); if (!p) return; this.lean = 0; this.held = { p0: p, at0: this.at.slice(), was: this.where, tap: true }; if (this.where === 'glide') { this.where = 'carry'; } this._nudge((p[0] - this.at[0]) * 22, (p[2] - this.at[2]) * 22, 0.045); this.jv -= 1.2;
   }
   move(f) { if (!this.live) { return; } if (this.press) { const q = f.onY(this.at[1] + PAN.floor + this.block.h); if (q) { this.press.x = this.press.home[0] + q[0] - this.at[0] - this.press.from[0]; this.press.z = this.press.home[1] + q[2] - this.at[2] - this.press.from[1]; } } else if (!this.held) this.down(f); if (this.held && f.travel > 9) this.held.tap = false; }
   up(f) {
@@ -124,7 +124,7 @@ export class Pan extends Station {
       else if (this.where === 'plate') { const wx = dx, wz = dz; x = lerp(x, h.at0[0] + heavy(wx, 1.0, 0.9), ez(0, 0.012)); z = lerp(z, h.at0[2] + heavy(wz, 0.7, 0.6), ez(0, 0.012)); if (wx > 3.2) { this.where = 'carry'; this.ready = false; this.g.audio.pan.lift(0.6); this.g.buzz(10); } }
       else { const X = clamp(h.at0[0] + dx, B[0] - 1.5, A[0] + 3), Z = clamp(h.at0[2] + dz * 0.45, A[2] - 5, A[2] + 4); x = lerp(x, X, ez(0, 0.035)); z = lerp(z, Z, ez(0, 0.035)); y = lerp(y, over(x), ez(0, 0.055)); }
     } else if (this.where === 'glide') { const T = this.to === 'plate' ? B : A, w = TAU * 0.62, n = Math.ceil(dt / 0.004), s = dt / n, v = this.vel; let vx = v[0], vz = v[2]; for (let i = 0; i < n; i++) { vx += (w * w * (T[0] - x) - 2 * w * 0.95 * vx) * s; vz += (w * w * (T[2] - z) - 2 * w * vz) * s; x += vx * s; z += vz * s; } const near = Math.abs(T[0] - x) < 0.55 && Math.abs(vx) < 9; if (near) { this.drop = (this.drop || 0) - 260 * dt; y += this.drop * dt; x = lerp(x, T[0], ez(0, 0.05)); z = lerp(z, T[2], ez(0, 0.05)); if (y <= T[1]) { y = T[1]; this._set(this.to, Math.min(1, -this.drop / 55)); } } else { this.drop = 0; y = lerp(y, over(x), ez(0, 0.06)); } }
-    else { const T = this.where === 'plate' ? B : A; x = lerp(x, T[0] + clamp(x - T[0], -1.6, 1.6), ez(0, 0.08)); y = lerp(y, T[1], ez(0, 0.02)); if (this.where === 'ring') { const d = Math.hypot(x - A[0], z - A[2]); if (d > 2.2) { const k = lerp(1, 2.2 / d, ez(0, 0.09)); x = A[0] + (x - A[0]) * k; z = A[2] + (z - A[2]) * k; } } }
+    else { const T = this.where === 'plate' ? B : A; x = lerp(x, T[0] + clamp(x - T[0], -1.6, 1.6), ez(0, 0.08)); y = lerp(y, T[1], ez(0, 0.02)); if (this.lean > 0) { this.lean -= dt; x = this.lean0 - 1.5 * Math.sin(Math.PI * smooth(0, 1, 1 - this.lean / 0.9)); } if (this.where === 'ring') { const d = Math.hypot(x - A[0], z - A[2]); if (d > 2.2) { const k = lerp(1, 2.2 / d, ez(0, 0.09)); x = A[0] + (x - A[0]) * k; z = A[2] + (z - A[2]) * k; } } }
     this.at = [x, y, z]; this.vel = [0, 1, 2].map(i => (this.at[i] - was[i]) / dt); const ax = (this.vel[0] - this.pv[0]) / dt, az = (this.vel[2] - this.pv[1]) / dt; this.pv = [this.vel[0], this.vel[2]]; const k = 1 - Math.exp(-dt / 0.022); this.acc[0] += (clamp(ax, -2600, 2600) - this.acc[0]) * k; this.acc[1] += (clamp(az, -2600, 2600) - this.acc[1]) * k;
     const sp = Math.hypot(this.vel[0], this.vel[2]); if (sp > 0.6 && (this.where === 'ring' || this.where === 'plate')) this.g.audio.pan.slide(sp);
     // going round and round: how fast the hand turns
@@ -166,6 +166,11 @@ export class Pan extends Station {
   air(dt) { const c = this.cook, R = this.R, at = this.at; const st = c.s >= 28 ? 0 : Math.max(0.25 * smooth(3, 7, c.s), smooth(6, 12, c.s)) * (1 - 0.75 * smooth(17, 27, c.s)) * c.wet; this.puffT -= dt * st; if (st > 0.02 && this.puffT <= 0) { this.puffT = 0.13; const a = R() * TAU, r = Math.sqrt(R()) * 7; this.steam.puff({ p: [at[0] + Math.cos(a) * r, at[1] + 1.2, at[2] + Math.sin(a) * r - 1], v: [1.5, R.range(9, 15), -2], size: R.range(1.4, 2.6), grow: 2.6, life: R.range(1.3, 2.1), a: 0.10 * (0.4 + st) }); }
     const sm = smooth(1.28, 1.7, c.brown); this.smokeT = (this.smokeT || 0) - dt * sm; if (sm > 0 && this.smokeT <= 0) { this.smokeT = 0.3; const a = R() * TAU, r = R() * 6; this.smoke.puff({ p: [at[0] + Math.cos(a) * r, at[1] + 1, at[2] + Math.sin(a) * r], v: [2, 7, -1], size: 1.2, grow: 2.2, life: 2.6, a: 0.16 * sm }); } this.steam.update(dt); this.smoke.update(dt); }
   idle(t) {
+    const quiet = this.live && this.cook.still && this.where === 'ring'; if (!quiet) this.hushAt = null; else {
+      // gone quiet and still on the iron: the pan leans the way it wants to go, and after a while the lens looks there too
+      const g = this.g, now = g.t; if (this.hushAt == null) { this.hushAt = now; this.leanAt = now + 2.5; } if (t < 1.2) { this.leanAt = Math.max(this.leanAt, now + 1.2); return; }
+      if (now >= this.leanAt) { this.leanAt = now + 4.5; this.lean = 0.9; this.lean0 = this.at[0]; } if (now - this.hushAt > 6 && this.shotAt === 'ring') { this.shotAt = 'hint'; g.cam.to({ ...g.cam.reveal(PAN_OFF, 0.05), focus: g.cam.shot.focus }, 2.4); } return;
+    }
     if (!this.live || t < 4) { this.idles = 0; return; } const n = Math.floor((t - 4) / 5) + 1; if (n === this.idles) return; this.idles = n; const c = this.cook, R = this.R; if (this.where === 'plate') { this.jv -= 1.5; this._nudge(R.range(-60, 60), 40, 0.05); return; }
     if (!this.block.gone) { const a = R.range(-0.5, 0.5); this.block.vx += (4.5 + 5 * this.block.film) * Math.cos(a); this.block.vz += 5 * Math.sin(a) + 2; this.block.lv[0] += 2; } else if (c.still) { const a = R() * TAU, r = R.range(1, 4); this.liquid.hole(Math.cos(a) * r, Math.sin(a) * r + 1, R.range(1.3, 1.9), 5, 0.9); } else { this.jv -= 2.5; this._nudge(R.range(-90, 90), R.range(-90, 90), 0.05); }
   }
