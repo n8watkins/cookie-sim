@@ -28,7 +28,7 @@ const spent = k => k.set > 0.75 || k.rimBrown > 0.55;
  * The voice of one lump. x: 0 silent .. 1 the thick of it. Rising, it speaks early and seldom; once past its loudest it stops
  * for good when less than HUSH of that is left. There is still a coin of shine in the middle then, and it closes over in the quiet.
  */
-const gapAt = (x, past) => Math.max(0.055, past ? 9 * Math.exp(-5.6 * x) : 4.4 * Math.exp(-6.3 * x));
+const gapAt = (x, past) => Math.max(0.055, past ? 9 * Math.exp(-5.1 * x) : 4.4 * Math.exp(-6.3 * x));
 class Voice {
   constructor(l) { this.l = l; this.s = 0; this.hi = 0; this.top = loudest(l); this.past = false; this.quiet = false; this.over = false; this.x = 0; this.acc = 0; this.due = 1; this.last = 0; this.n = 0; this.still = 0; this.turn = 1; this.since = 0; }
   /** sec: oven seconds that went by */
@@ -55,7 +55,7 @@ const STEP = 1;
  */
 function pace(food, l, fire) {
   const f = foresee(food, l, fire), good = QUIET / haste(fire), k = 1 / Math.pow(haste(fire), 0.7), want = WAIT * k, thin = f.X.filter(([p, x]) => p && x > 0 && x < 0.8).length; let loud = f.quiet / want, calm = (f.over - f.quiet) / good; const ebb = clamp(thin * STEP / (EBB * k), 0.8, 30);
-  const at = (past, x, since) => !past ? loud * lerp(2.1, 1, smooth(0.05, 0.40, x)) : x > 0 ? lerp(ebb, loud, smooth(0.70, 1, x)) : lerp(ebb, calm, smooth(0, 25, since));
+  const at = (past, x, since) => !past ? loud * lerp(2.1, 1, smooth(0.05, 0.40, x)) : x > 0 ? lerp(ebb * lerp(0.85, 1, smooth(0, 0.4, x)), loud, smooth(0.70, 1, x)) : lerp(ebb * 0.85, calm, smooth(0, 25, since));
   for (let i = 0; i < 14; i++) { let t = 0, last = 0, acc = 0; for (const [p, x, since] of f.X) { const dt = STEP / at(p, x, since); t += dt; if (p && x > 0) { acc += dt / gapAt(x, true); if (acc >= 1) { acc = 0; last = t; } } } last = last || t * 0.9; loud = clamp(loud * Math.pow(last / want, 0.8), 2, 30); calm = clamp(calm * Math.pow((t - last) / good, 0.7), 0.8, 30); }
   return { ...f, loud, calm, ebb, rate: (v, late = 0, rim = 0) => v.over ? lerp(calm, Math.max(calm, loud * 3), smooth(0, 6, late) * smooth(5, 3.8, rim)) : at(v.past, v.x, v.since) }; // late: seconds since it was over. rim: how brown the rims are
 }
@@ -192,7 +192,7 @@ export class Glass extends Station {
     if (this.over) { this.over += dt; const t = this.over, k = smooth(0.10, 0.85, t), z = lerp(TRAY_IN[2], 40, k * k); F.place([O.x, TRAY_IN[1] + 6 * smooth(0.45, 0.85, t), z], 0, -0.02 * k); if (t < 0.7) A.oven.rack(90 * k); kit(g).fog(smooth(0.12, 0.62, t)); if (t > 0.66) { g.go('down'); return; } } else this._shot(this.t < 2 ? 0.7 : 0.16);
   }
   /** Left alone the lens slides a finger's width and back, and early on, twice, the heat lifts the door a hair. By the clock, never by what the cookies do: that would give the answer away. */
-  idle(t) { const k = t < 6 ? -1 : Math.floor((t - 6) / 16); if (k !== this.nudged) { this.nudged = k; if (k >= 0 && !this.over) this.vx += (k & 1 ? -5 : 5) * (this.x > 0 ? -1 : 1); } const d = t < 14 || this.t > 40 ? 0 : t < 30 ? 1 : 2; if (d !== this.breathed) { if (d && !this.knows && !this.over) this.hint = 1; this.breathed = d; } }
+  idle(t) { const k = t < 6 ? -1 : Math.floor((t - 6) / 16); if (k !== this.nudged) { this.nudged = k; if (k >= 0 && !this.over) this.vx += (k & 1 ? -3 : 3) * (this.x > 0 ? -1 : 1); } const d = t < 14 || this.t > 40 ? 0 : t < 30 ? 1 : 2; if (d !== this.breathed) { if (d && !this.knows && !this.over) this.hint = 1; this.breathed = d; } }
   /** One bubble: the sound and the dimple are the same event. */
   _burst(l, v, k, near) {
     const g = this.g, R = this.R, c = l.look.coin, rad = l.look.radius, a = R() * 6.283, wet = Math.max(0.10, c), r = rad * (v.past ? wet * (0.55 + 0.45 * Math.sqrt(R())) * (c < 0.05 ? 1.6 * R() : 1) : R() < 0.5 ? 0.80 + 0.16 * R() : wet * Math.sqrt(R())); const size = clamp(0.42 * Math.pow(1 - R() * 0.985, -0.55), 0.42, 2.4) * lerp(1.25, 1, v.x), x = l.x + Math.cos(a) * r, z = l.z + Math.sin(a) * r; g.food.pop(x, z, size * k); if (!near) return; g.audio.oven.crackle({ size, gain: clamp(0.45 + 0.35 * v.x + 0.12 * size, 0, 1), x: xOf(g, g.food.world(x, 1, z)) }); this.stir = Math.max(this.stir, 0.18 * size); if (this.events) this.events.push(+g.t.toFixed(3));
