@@ -74,7 +74,7 @@ export class Off extends Dial {
   /** One step back: what you touched, as you left it, in what light there is. */
   step() {
     const g = this.g, p = [24, 4.38, -0.8], yaw = 0; this.card.place(p, yaw, 0.24); this.card.item.visible = true; g.audio.card.paper(0.5); g.setDay(g.batch.day, { center: [15, 2, -6], extent: 40 }); g.lamp({ pos: [58, 44, 46], axis: v3.norm(v3.sub(p, [58, 44, 46])), cosOuter: 0.955, color: [5200, 4900, 4400], radius: 5, near: 14, far: 140, fov: 0.62 });
-    g.cam.to({ at: [23, 6.6, -0.8], focus: p, yaw: 0.10, pitch: 0.24, dist: 56, w: 15.5, h: 18, ap: 0.30, ex: 1.0, rise: 0.04 }, 2.6); g.in(1.4, () => g.at === this && g.relight()); g.in(2.6, () => { this.back = true; });
+    g.cam.to({ at: [23.7, 6.6, -0.8], focus: p, yaw: 0.10, pitch: 0.24, dist: 56, w: 16.5, h: 18, ap: 0.30, ex: 1.0, rise: 0.04 }, 2.6); g.in(1.4, () => g.at === this && g.relight()); g.in(2.6, () => { this.back = true; });
   }
   update(dt, active) { super.update(dt, active); if (this.out && this.g.range.glow > 0) this.g.range.setGlow(Math.max(0, this.g.range.glow - dt * 0.09)); if (active && !this.out && this.held === false && this.v) { this.spring(dt, g_angle(this.g.batch.fire)); this._show(); } }
   idle(t) { if (!this.out && t > 4 && (t % 5) < 0.05) this.v = -4; }
