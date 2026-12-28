@@ -80,7 +80,7 @@ float blockSdf(vec2 p,vec4 b,vec4 c){ vec2 d=p-b.xy; d=vec2(d.x*c.x-d.y*c.y,d.x*
 `; // block: x z half-width half-depth | cos sin corner height
 const HEAD = `uniform sampler2D uS; uniform float uW,uN,uDt; uniform vec4 uBlk,uBlk2; ${BED}
 vec4 S(ivec2 c){ return texelFetch(uS,clamp(c,ivec2(0),ivec2(int(uN)-1)),0); } vec2 at(ivec2 c){ return (vec2(c)+0.5)/uN*uW-0.5*uW; }
-float bed(ivec2 c){ vec2 p=at(c); float b=bedAt(length(p)); if(uBlk2.w>0.0) b+=uBlk2.w*smoothstep(0.10,-0.16,blockSdf(p,uBlk,uBlk2)); return b; }
+float bed(ivec2 c){ vec2 p=at(c); float b=bedAt(length(p)); if(uBlk2.w>0.0) b+=uBlk2.w*smoothstep(0.16,-0.24,blockSdf(p,uBlk,uBlk2)); return b; }
 `;
 // velocities live on the faces between cells (r: height, g: u on the left face, b: v on the near face, a: how recently it was wet)
 const VEL = `${HEAD} uniform vec2 uA; uniform vec4 uSwirl; uniform vec2 uBv; out vec4 o;

@@ -59,7 +59,7 @@ const RING_SHOT = { yaw: 0.36, pitch: 0.80, dist: 36, w: 17.4, h: 11.4, ap: 0.34
 const HOVER = 1.65;      // how high it is carried, above where it stood
 export class Pan extends Station {
   build() {
-    const g = this.g; this.about = 'A block of butter in a white pan over the flame. Press it, or drag the pan about. When it stops crackling, drag the pan to the left, off the fire.'; this.handle = () => this.block.gone ? v3.add(this.at, [2, 1, 2]) : v3.add(this.at, [this.block.x, this.block.h, this.block.z]);
+    this.calm = 5; this.margin = 0.27; /* seconds to watch it darken on the plate before the lens goes to look for the bowl, and how far in from the edge that comes */ const g = this.g; this.about = 'A block of butter in a white pan over the flame. Press it, or drag the pan about. When it stops crackling, drag the pan to the left, off the fire.'; this.handle = () => this.block.gone ? v3.add(this.at, [2, 1, 2]) : v3.add(this.at, [this.block.x, this.block.h, this.block.z]);
     this.cook = new Cook(0.5); this.block = new Block(); this.liquid = new Liquid(g.quality); this.at = PAN_ON.slice(); this.vel = [0, 0, 0]; this.acc = [0, 0]; this.R = rng(1); this.live = false;
     // a cube with five faces, finer toward its edges
     const N = 60, q = new Geo(), t = i => { const x = i / N * 2 - 1; return Math.sign(x) * (1 - Math.pow(1 - Math.abs(x), 1.25)); }; const face = f => { const b = q.n; for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) q.vert(f(t(i), t(j)), [0, 1, 0]); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = b + j * (N + 1) + i; q.quad(a, a + N + 1, a + N + 2, a + 1); } };
@@ -171,7 +171,7 @@ export class Pan extends Station {
       const g = this.g, now = g.t; if (this.hushAt == null) { this.hushAt = now; this.leanAt = now + 2.5; } if (t < 1.2) { this.leanAt = Math.max(this.leanAt, now + 1.2); return; }
       if (now >= this.leanAt) { this.leanAt = now + 4.5; this.lean = 0.9; this.lean0 = this.at[0]; } if (now - this.hushAt > 6 && this.shotAt === 'ring') { this.shotAt = 'hint'; g.cam.to({ ...g.cam.reveal(PAN_OFF, 0.05), focus: g.cam.shot.focus }, 2.4); } return;
     }
-    if (!this.live || t < 4) { this.idles = 0; return; } const n = Math.floor((t - 4) / 5) + 1; if (n === this.idles) return; this.idles = n; const c = this.cook, R = this.R; if (this.where === 'plate') { this.jv -= 1.5; this._nudge(R.range(-60, 60), 40, 0.05); return; }
+    if (!this.live || t < 4) { this.idles = 0; return; } const n = Math.floor((t - 4) / 5) + 1; if (n === this.idles) return; this.idles = n; const c = this.cook, R = this.R; if (this.where === 'plate') { this.jv -= 0.6; this.lean = 0.9; this.lean0 = this.at[0]; return; } // a pull towards the bowl
     if (!this.block.gone) { const a = R.range(-0.5, 0.5); this.block.vx += (4.5 + 5 * this.block.film) * Math.cos(a); this.block.vz += 5 * Math.sin(a) + 2; this.block.lv[0] += 2; } else if (c.still) { const a = R() * TAU, r = R.range(1, 4); this.liquid.hole(Math.cos(a) * r, Math.sin(a) * r + 1, R.range(1.3, 1.9), 5, 0.9); } else { this.jv -= 2.5; this._nudge(R.range(-90, 90), R.range(-90, 90), 0.05); }
   }
 

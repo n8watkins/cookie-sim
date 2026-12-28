@@ -68,7 +68,7 @@ export class Game {
   /** When a scene has had enough, the next thing must be in the picture: the lens drifts until it is, and later, if nobody moves, looks at it for a moment. */
   _beckon(dt) {
     const s = this.at, n = s && s.next && this.stations[s.next]; if (!n || !s.ready || !n.grab || s.beckon === false || this.finger.down || !this.cam.shot) { this._calm = 0; return; } if (this._beckonAt !== s) { this._beckonAt = s; this._racked = 0; } this._calm = (this._calm || 0) + dt; const c = this.cam, p = n.grab.pos;
-    if (this._calm > 1.0 && !c.sees(c.shot, p, 0.06)) { c.to({ ...c.reveal(p), focus: p }, 2.0); this._calm = -1; } else if (this._calm > 7 + this._racked * 6) { const S = c.shot; this._racked++; this._calm = 0; c.to({ ...S, focus: p }, 0.9); this.in(1.9, () => { if (this.at === s && c.shot && c.shot.focus === p) c.to(S, 1.1); }); }
+    if (this._calm > (s.calm ?? 1.0) && !c.sees(c.shot, p, 0.06)) { c.to({ ...c.reveal(p, s.margin), focus: p }, 2.0); this._calm = -1; } else if (this._calm > 7 + this._racked * 6) { const S = c.shot; this._racked++; this._calm = 0; c.to({ ...S, focus: p }, 0.9); this.in(1.9, () => { if (this.at === s && c.shot && c.shot.focus === p) c.to(S, 1.1); }); }
   }
   press(f) { this.reaching = this._reach(f); if (!this.reaching && this.at) this.at.down(f); }
   slide(f, dx, dy) { if (this.reaching) { if (f.travel < 14) return; this.reaching = false; this.at.down(f); } if (this.at) this.at.move(f, dx, dy); }
