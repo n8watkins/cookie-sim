@@ -30,6 +30,13 @@ export class CameraRig {
     if (this.shake > 1e-3) { const s = this.shake; const j = [noise1(t * 31, 5) * s, noise1(t * 37, 6) * s, 0]; pos = v3.add(pos, j); target = v3.add(target, v3.mul(j, 0.7)); }
     c.pos = v3.add(pos, this.offset); c.target = v3.add(target, this.offset); c.fov = clamp(fov, 0.05, 1.5); c.focus = Math.max(2, v3.dot(v3.sub(g('focus'), c.pos), v3.norm(v3.sub(c.target, c.pos)))); c.aperture = g('ap'); this.exposure = g('ex'); this.dist = dist; c.near = Math.max(0.6, dist * 0.06); this.right = right; this.up = up; this.fwd = fwd; this.span = [need * asp, need];
   }
+  /** Would this point be inside the picture, with a margin (share of the frame), if the lens stood at `shot`? */
+  sees(shot, p, margin = 0.1) {
+    const q = this._full(shot), r = this.r, asp = (r.ow || 16) / (r.oh || 9), need = Math.max(q.h, q.w / asp), dist = q.dist * clamp(Math.pow(need / q.h, 0.62), 1, 2.1), d = [Math.sin(q.yaw) * Math.cos(q.pitch), Math.sin(q.pitch), Math.cos(q.yaw) * Math.cos(q.pitch)], fwd = v3.mul(d, -1), right = v3.norm(v3.cross(fwd, [0, 1, 0])), up = v3.cross(right, fwd), v = v3.sub(p, v3.mad(v3.mad(q.at, up, -q.rise * need), d, dist)), z = v3.dot(v, fwd), t = need / 2 / dist, k = 1 - 2 * margin;
+    return z > 1 && Math.abs(v3.dot(v, up) / z) < t * k && Math.abs(v3.dot(v, right) / z) < t * asp * k;
+  }
+  /** The present shot, moved just far enough that this point is in it too. */
+  reveal(p, margin = 0.13) { const S = this.shot; for (let k = 0; k < 1; k += 0.08) { const T = { ...S, at: v3.lerp(S.at, [p[0], S.at[1], p[2]], 0.8 * k), w: S.w * (1 + 0.6 * k), h: S.h * (1 + 0.6 * k), dist: S.dist * (1 + 0.4 * k) }; if (this.sees(T, p, margin)) return T; } return { ...S, at: [p[0], S.at[1], p[2]], w: S.w * 1.6, h: S.h * 1.6, dist: S.dist * 1.4 }; }
   /** Centimetres, at the subject, covered by one CSS pixel. */
   get cmPerPx() { return this.span[1] / (this.viewH || 700); }
 }

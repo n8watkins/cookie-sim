@@ -71,7 +71,7 @@ void vertex(inout vec3 p,inout vec3 n){ float q=mix(uFlow.y,uFlow.x,p.y),a=p.x,e
   down(f) {
     this.nextIdle = 4.5; this.path = 0; const g = this.g;
     if (this.st === 'add') { const top = f.y < g.h * 0.52; this.hold = this.floured ? 'choc' : this.chocced ? 'flour' : f.x > g.w * 0.45 ? (top ? 'flour' : 'choc') : null; this.hold0 = this.hold === 'flour' ? this.tipTo : this.swept; if (this.hold === 'flour') { this.jolt = 0.05; g.buzz(4); } if (this.hold === 'choc') this.nudge = 1; }
-    else if (this.st === 'fold') { const q = f.onY(3.6); if (!q) return; this.hold = 'spoon'; const s = this.sp; this.off = [C[0] + s.p[0] - q[0], C[2] + s.p[1] - q[2]]; this.wrist = 1; this.last = [f.x, f.y]; this.g.bowl.moving = Math.max(this.g.bowl.moving, 0.2); this.start = s.p.slice(); this.turnFast = 1; }
+    else if (this.st === 'fold') { const q = f.onY(3.6); if (!q) return; this.hold = 'spoon'; const s = this.sp; if (this.phase === 'lift' || this.phase === 'back') { if (this.op) { this.endOp(true); this.yawTo -= NOTCH; this.notched = false; } this.fly2 = 0.16; } this.off = this.fly2 ? [0, 0] : [C[0] + s.p[0] - q[0], C[2] + s.p[1] - q[2]]; this.wrist = 1; this.last = [f.x, f.y]; this.g.bowl.moving = Math.max(this.g.bowl.moving, 0.2); this.start = s.p.slice(); this.turnFast = 1; }
   }
   move(f, dx, dy) {
     this.nextIdle = 4.5; const g = this.g; if (this.st === 'add') { if (!this.hold) { if (Math.hypot(f.x - f.x0, f.y - f.y0) > 12) { this.hold = this.floured ? 'choc' : this.chocced ? 'flour' : 'flour'; this.hold0 = this.hold === 'flour' ? this.tipTo : this.swept; } else return; } const W = Math.min(g.w, g.h * 1.6); const d = Math.max((f.x0 - f.x) / W, this.hold === 'flour' ? (f.y - f.y0) / g.h * 0.8 : 0); if (this.hold === 'flour') this.tipTo = clamp(this.hold0 + d / 0.30, 0, 1); else this.swept = clamp(Math.max(this.swept, this.hold0 + d / 0.36), 0, 1); }
@@ -119,15 +119,15 @@ void vertex(inout vec3 p,inout vec3 n){ float q=mix(uFlow.y,uFlow.x,p.y),a=p.x,e
   }
 
   // ---------------------------------------------------------------- the spoon
-  begin2() { const g = this.g; g.bowl.left = DOUGH_G; this.st = 'fold'; g.cam.to(CLOSE, 1.3); this.spoon.visible = true; this.sp = { p: HOME.slice(), y: 11, up: 1, lean: [3, -2], roll: 0, v: 0 }; this.air = 0.45; this.phase = 'back'; this.grab = null; g.tell('Pull the spoon from the far side of the bowl towards you.'); }
+  begin2() { const g = this.g; g.bowl.left = DOUGH_G; this.st = 'fold'; this.foldT = 0; this.fly2 = 0; g.cam.to(CLOSE, 1.3); this.spoon.visible = true; this.sp = { p: HOME.slice(), y: 11, up: 1, lean: [3, -2], roll: 0, v: 0 }; this.air = 0.45; this.phase = 'back'; this.grab = null; g.tell('Pull the spoon from the far side of the bowl towards you.'); }
   /** How the bowl sees a direction in the world. */
   toBowl(dx, dz) { const c = Math.cos(this.g.bowl.yaw), s = Math.sin(this.g.bowl.yaw); return [dx * c - dz * s, dx * s + dz * c]; }
-  release() { const s = this.sp; if (this.op) { this.phase = 'lift'; this.liftT = 0; } else if (this.phase !== 'back') { this.phase = 'back'; this.air = 0.3; } this.wrist = 0; }
+  release() { const s = this.sp; this.fly2 = 0; if (this.op) { this.phase = 'lift'; this.liftT = 0; } else if (this.phase !== 'back') { this.phase = 'back'; this.air = 0.3; } this.wrist = 0; }
   endOp(rolled) { const w = this.g.bowl, o = this.op; if (!o) return; const q = clamp((o.L - 0.8) / 8.2) * (rolled ? 1 : 0.8); w.done(q); this.op = null; }
   fold(dt) {
     const g = this.g, w = g.bowl, s = this.sp, f = g.finger; const st = w.stiff; let speed = 0;
     if (this.hold === 'spoon') {
-      const q = f.onY(3.6); let T = q ? [q[0] + this.off[0] - C[0], q[2] + this.off[1] - C[2]] : s.p.slice(); const r = Math.hypot(T[0], T[1]), R = 6.5; if (r > R) { T[0] *= R / r; T[1] *= R / r; } const D = [T[0] - s.p[0], T[1] - s.p[1]], d = Math.hypot(D[0], D[1]); s.lean = [lerp(s.lean[0], D[0], damp(0.02, dt)), lerp(s.lean[1], D[1], damp(0.02, dt))]; s.up = Math.max(0, s.up - dt / 0.10); this.phase = 'pull';
+      const q = f.onY(3.6); let T = q ? [q[0] + this.off[0] - C[0], q[2] + this.off[1] - C[2]] : s.p.slice(); if (this.fly2 > 0) { /* an impatient hand: the spoon is still in the air, so it comes down where the finger already is */ this.fly2 -= dt; const l = Math.hypot(T[0], T[1]), m = l > 6 ? 6 / l : 1, a = damp(0.03, dt); s.p[0] += (T[0] * m - s.p[0]) * a; s.p[1] += (T[1] * m - s.p[1]) * a; s.roll *= 1 - a; s.up = Math.max(s.up, 0.5); if (this.fly2 <= 0) { this.fly2 = 0; if (q) this.off = [C[0] + s.p[0] - q[0], C[2] + s.p[1] - q[2]]; } T = s.p.slice(); } const r = Math.hypot(T[0], T[1]), R = 6.5; if (r > R) { T[0] *= R / r; T[1] *= R / r; } const D = [T[0] - s.p[0], T[1] - s.p[1]], d = Math.hypot(D[0], D[1]); s.lean = [lerp(s.lean[0], D[0], damp(0.02, dt)), lerp(s.lean[1], D[1], damp(0.02, dt))]; s.up = Math.max(0, s.up - dt / 0.10); this.phase = 'pull';
       const lb = this.toBowl(s.p[0], s.p[1]), dep = w.depth(lb[0], lb[1]), thick = 0.65 + 0.35 * clamp(dep / 3, 0, 1.6), slack = lerp(0.25, 1.55, st) * thick; // it does not move until you lean on it
       if (d > slack && s.up < 0.6) { speed = Math.min(60, (d - slack) * lerp(19, 6.5, st) / thick); let go = Math.min(speed * dt, d - slack * 0.8); this.path += go; const e = [D[0] / d, D[1] / d], n = Math.max(1, Math.ceil(go / 0.35)); for (let i = 0; i < n; i++) { const h = go / n; s.p[0] += e[0] * h; s.p[1] += e[1] * h; this.stroke(e, h); } const k = Math.exp(-go / 7); this.off[0] *= k; this.off[1] *= k; }
     } else if (this.phase === 'lift') { // half a second that belongs to the spoon: up, over, and what it carries goes down in front
@@ -138,7 +138,7 @@ void vertex(inout vec3 p,inout vec3 n){ float q=mix(uFlow.y,uFlow.x,p.y),a=p.x,e
     s.v = lerp(s.v, speed, damp(0.03, dt)); if (speed > 0.6) { const lb = this.toBowl(s.p[0], s.p[1]); g.audio.bowl.fold({ speed: clamp(speed / 22), stiff: st, dry: w.under }); g.audio.bowl.scrape(clamp(speed / 26) * smooth(2.2, 0.8, w.depth(lb[0], lb[1]))); }
     // the bowl turns a notch by itself, and the dough with it
     const dy = this.yawTo - this.yaw; if (Math.abs(dy) > 1e-4) { this.yaw += Math.sign(dy) * Math.min(Math.abs(dy), Math.max(0.12, Math.abs(dy) * 9) * dt * (this.turnFast ? 3 : 1)); if (!this.notched && Math.abs(this.yawTo - this.yaw) < 0.10) { this.notched = true; g.audio.bowl.notch(0.6); } w.place(C, this.yaw); }
-    if (w.folded >= 3.5 && !this.ready) { this.ready = true; } if (this.ready && !this.wasReady && !f.down && this.phase === 'wait') { this.wasReady = true; g.cam.to({ ...CLOSE, at: [C[0] - 1.6, 3.7, C[2] - 0.1], w: 25, h: 15.6, yaw: 0.33 }, 2.6); g.tell('It is dough now. Fold as long as you like; the tray waits on the left.'); }
+    this.foldT += dt; if ((w.folded >= 3.5 || this.foldT > 40) && !this.ready) { this.ready = true; } if (this.ready && !this.wasReady && !f.down && this.phase === 'wait') { this.wasReady = true; g.cam.to({ ...CLOSE, at: [C[0] - 1.6, 3.7, C[2] - 0.1], w: 25, h: 15.6, yaw: 0.33 }, 2.6); g.tell('It is dough now. Fold as long as you like; the tray waits on the left.'); }
     this.poseSpoon(dt);
   }
   /** One small step of the spoon along e (world), h cm. */

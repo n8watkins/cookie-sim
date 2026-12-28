@@ -65,6 +65,11 @@ export class Game {
   jump(name) { this._lit = false; for (const n of this.order) { if (n === name) break; this.stations[n].settle(this.batch); } this.fade = 1; this.go(name); }
   /** A tap on the next thing is how a scene ends. Decided on release, so the picture never moves under a finger. */
   _reach(f) { const s = this.at, n = s && s.next && this.stations[s.next]; if (!n || !s.ready || !n.grab) return false; const p = n.grab.pos, a = this.r.project(p, this.w, this.h), b = this.r.project(v3.mad(p, this.cam.right || [1, 0, 0], n.grab.r), this.w, this.h); return a[2] < 1 && Math.hypot(f.x - a[0], f.y - a[1]) < Math.max(34, Math.hypot(a[0] - b[0], a[1] - b[1])); }
+  /** When a scene has had enough, the next thing must be in the picture: the lens drifts until it is, and later, if nobody moves, looks at it for a moment. */
+  _beckon(dt) {
+    const s = this.at, n = s && s.next && this.stations[s.next]; if (!n || !s.ready || !n.grab || s.beckon === false || this.finger.down || !this.cam.shot) { this._calm = 0; return; } if (this._beckonAt !== s) { this._beckonAt = s; this._racked = 0; } this._calm = (this._calm || 0) + dt; const c = this.cam, p = n.grab.pos;
+    if (this._calm > 1.0 && !c.sees(c.shot, p, 0.06)) { c.to({ ...c.reveal(p), focus: p }, 2.0); this._calm = -1; } else if (this._calm > 7 + this._racked * 6) { const S = c.shot; this._racked++; this._calm = 0; c.to({ ...S, focus: p }, 0.9); this.in(1.9, () => { if (this.at === s && c.shot && c.shot.focus === p) c.to(S, 1.1); }); }
+  }
   press(f) { this.reaching = this._reach(f); if (!this.reaching && this.at) this.at.down(f); }
   slide(f, dx, dy) { if (this.reaching) { if (f.travel < 14) return; this.reaching = false; this.at.down(f); } if (this.at) this.at.move(f, dx, dy); }
   lift(f) { if (this.reaching) { this.reaching = false; this.go(this.at.next); } else if (this.at) this.at.up(f); }
@@ -94,7 +99,7 @@ export class Game {
   frame(dt) {
     dt = Math.min(dt, 0.1); this.t += dt; if (this.canvas.clientWidth !== this.w || this.canvas.clientHeight !== this.h || !this.r.t) this.resize();
     const s = this.at; this.finger.pump(dt); for (let i = 0; i < this.after.length; i++) if (this.after[i].t <= this.t) { const e = this.after.splice(i--, 1)[0]; e.fn(); }
-    this.idleFor = this.finger.down ? 0 : this.idleFor + dt; if (this.at) this.at.t += dt; for (const n of this.order) this.stations[n].update(dt, this.stations[n] === this.at); if (this.at && !this.finger.down) this.at.idle(this.idleFor);
+    this.idleFor = this.finger.down ? 0 : this.idleFor + dt; if (this.at) this.at.t += dt; for (const n of this.order) this.stations[n].update(dt, this.stations[n] === this.at); if (this.at && !this.finger.down) this.at.idle(this.idleFor); this._beckon(dt);
     this.food.update(dt); this.cam.update(dt, this.finger.down && !(this.at && this.at.followCam)); this.fade += clamp(this.fadeTo - this.fade, -dt * this.fadeRate, dt * this.fadeRate); const e = this.r.env; if (e.blend !== this._slot && this._slot !== undefined) e.blend = clamp(e.blend + (this._slot ? dt : -dt) * 1.8, 0, 1); const G = this.r.grade; G.exposure = this.cam.exposure * this.exposure; G.fade = ease3(this.fade); G.fadeCol = this.fadeCol; this.audio.update(dt, this);
     if (this.noDraw) this.r.viewU = null; else this.r.render(dt);
   }

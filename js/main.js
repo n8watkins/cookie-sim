@@ -16,7 +16,7 @@ export async function boot(saved = {}) {
   await stations(g); const glint = document.getElementById('glint'); let seen = 0;
   canvas.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; glint.style.transform = `translate(${e.clientX}px,${e.clientY}px)`; glint.style.opacity = 1; clearTimeout(seen); seen = setTimeout(() => glint.style.opacity = 0, 2600); }); canvas.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') glint.style.opacity = 0; });
   if (!q.has('manual')) await warm(g);
-  g.begin(q.get('seed') ? +q.get('seed') : undefined); if (q.get('at')) g.jump(q.get('at')); else g.open();
+  g.begin(q.get('seed') ? +q.get('seed') : undefined); const at = q.get('at') || location.hash.slice(1); if (g.stations[at]) g.jump(at); else g.open(); // #glass and so on: start at that scene, as if everything before it had gone well
   window.ready = true; document.getElementById('ember').remove(); if (!q.has('manual')) g.start(); addEventListener('keydown', e => { if (e.key === 'm' && !e.repeat && !e.metaKey && !e.ctrlKey) { g.muted = !g.muted; if (typeof g.audio.mute === 'function') g.audio.mute(g.muted); g.tell(g.muted ? 'Sound off.' : 'Sound on.'); } });
   window.claude?.hot?.snapshot?.(() => ({ save: g.save }));
 }
