@@ -203,7 +203,7 @@ export class Tide extends Station {
   }
   tidy() { for (const i of [...this.halves, this.yolk, this.chip, ...this.whisk, this.drop]) i.visible = false; this.butter.clear(); this.white.clear(); this.grains.clear(); this.mode = 'gone'; this.wOut = 1; this.tail = 0; const p = this.g.pan; p.fill(0); p.poolMat.uniforms.uDeep = 1.2; p.place(PAN_OFF); }
   /** From here on the bowl draws what is in it with its own surface. Nothing in the picture changes: by now it is all one wet mix. */
-  hand2bowl() { const b = this.g.bowl; if (b.full.mat !== this.wet.mat) return; this.stale = false; if (this.wet.stirring) this.wet.paint(); b.full.mat = b.mat; }
+  hand2bowl() { const b = this.g.bowl; if (b.full.mat !== this.wet.mat) return; this.stale = false; if (this.wet.stirring) { this.wet.still = 9; this.wet.paint(); } b.full.mat = b.mat; }
   settle(batch) { super.settle(batch); const g = this.g; this.tidy(); g.bowl.empty(); this.wet.finish(batch.butter.brown, 1 - batch.gloss); for (let i = 0; i < 26; i++) { const a = i * 0.77; this.wet.smear(Math.cos(a) * 5, Math.sin(a) * 5, 0.5); } g.bowl.full.mat = g.bowl.mat; g.bowl.full.visible = true; }
 
   *bot(style) {

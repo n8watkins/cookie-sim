@@ -29,7 +29,7 @@ float lumpy(vec3 q){ return (N3(q*0.19+0.5).r-0.5)*0.17+(N3(q*0.47+0.2).r-0.5)*0
 const PAINT = `
 #include <noise>
 #include <noisetex2>
-uniform vec4 uLand; uniform vec4 uCastle; // uLand: where the butter lands, how hard, seconds. uCastle: how far it has come apart, radius of the print, final level, grit
+uniform vec2 uSeed; uniform vec4 uLand; uniform vec4 uCastle; // uLand: where the butter lands, how hard, seconds. uCastle: how far it has come apart, radius of the print, final level, grit
 layout(location=0) out vec4 oH; layout(location=1) out vec4 oC; layout(location=2) out vec4 oP;
 ${COMMON}
 void main(){
@@ -49,13 +49,15 @@ void main(){
   float lr=length(p-uLand.xy); float ring=uLand.z*(sin(lr*7.5-uLand.w*34.0)*0.050*exp(-lr*0.62)*smoothstep(0.1,0.6,lr)-0.16*exp(-lr*lr/0.16)+0.05*exp(-pow((lr-0.62)/0.16,2.0))); float room=lq-max(hd,base);
   float le=lq+ring*smoothstep(0.02,0.4,room)+0.055*exp(-max(room,0.0)/0.05); float pool=smoothstep(-0.004,0.012,le-hd)*step(base-0.25,lq);
   float h=max(hd,step(base-0.25,lq)*le);
+  float silk=uMix.x*smoothstep(0.45,1.0,uMix.y)*smoothstep(0.25,0.8,stirred)*(1.0-dry); // whisked: thick, glossy, and it keeps the last turns of the whisk as slow swells
   if(uMix.x>0.5) h+=dy.a;
+  if(silk>0.0){ float r=length(p),deep=lq-base,an=r*0.22; vec2 sw=mat2(cos(an),sin(an),-sin(an),cos(an))*p; h+=silk*uSeed.y*smoothstep(0.2,1.5,deep)*(0.10*gn2(sw*vec2(0.30,0.42)+uSeed.x)+0.035*gn2(sw*vec2(0.5,1.1)+7.0))+silk*0.03*exp(-max(deep,0.0)/0.16); } // the same swells the bowl draws later (world/bowl.js), so nothing changes when it takes over
   if(h<base-0.22||max(hd,le)<base-0.05&&uMix.x<0.5){ oH=vec4(0); oC=vec4(uWetC,0.5); oP=vec4(0); return; }
   vec3 sug=mix(uSoak,uDry,dry)*(0.80+0.55*(N3(q*0.33).r-0.2)*0.8-0.30*g*amp); vec3 col=sug; float rough=mix(0.30,0.85,dry);
   if(uMix.x>0.5){ float one=uMix.y; vec3 bs=mix(uSoak*1.15,uWetC,smoothstep(0.0,0.75,max(stirred*0.7,one))); float st=clamp(dy.b,0.0,1.0)*(1.0-one)*smoothstep(0.02,0.30,stirred); bs=mix(bs,uButterC*vec3(0.62,0.50,0.40),st*0.85);
     float y=clamp(dy.g,0.0,1.0); bs=mix(bs,vec3(0.78,0.265,0.012),smoothstep(0.03,0.55,y)*(1.0-one*one)); float gr=b.w*(1.0-0.35*one); bs*=1.0+gr*(0.30*(0.42-g)+0.9*n); col=mix(bs,uDry*(0.86-0.25*g+0.9*n),clamp(dry*1.2,0.0,1.0)*(1.0-smoothstep(0.75,1.0,one))); col=mix(col,uWetC*(1.0+b.w*(1.1*(0.42-g)+0.8*n)),smoothstep(0.55,1.0,one));
-    rough=mix(0.12+0.34*b.w,0.8,dry); }
-  oH=vec4(h,0,0,1); oC=vec4(max(col,vec3(0.002)),rough); oP=vec4(uMix.x>0.5?0.42:0.55,clamp(still*(1.0-stirred),0.0,1.0),1.0,pool*(1.0-smoothstep(0.05,0.5,stirred))); }`;
+    rough=mix(0.12+0.34*b.w,0.8,dry); vec4 n0=N3(vec3(p*0.55,0.2)),n1=N3(vec3(p*1.9,0.6)); vec3 sk=uWetC*(0.92+0.22*(n0.r-0.5)+0.16*(n1.r-0.5)); float an=length(p)*0.22; vec2 sw=mat2(cos(an),sin(an),-sin(an),cos(an))*p; sk=mix(sk,uButterC*vec3(0.62,0.50,0.40),0.14*smoothstep(0.15,0.75,gn2(sw*vec2(0.35,1.0)+2.0))); sk*=mix(0.62,1.0,smoothstep(0.0,0.35,lq-base)); col=mix(col,sk,silk*0.9); rough=mix(rough,mix(0.5,0.22,smoothstep(0.02,0.30,lq-base)),silk); }
+  oH=vec4(h,0,0,1); oC=vec4(max(col,vec3(0.002)),rough); oP=vec4(uMix.x>0.5?mix(0.42,0.62,silk):0.55,max(clamp(still*(1.0-stirred),0.0,1.0),0.95*silk*smoothstep(0.02,0.30,lq-base)),1.0,pool*(1.0-smoothstep(0.05,0.5,stirred))); }`;
 
 // what only exists on the way: dry grains that glint on a standing wall, clear butter you can see the bowl through, raw egg white
 const SHADE = `
@@ -187,7 +189,7 @@ export class Wet {
   smear(x, z, k = 0.8) { const lv = this.level, r = 2.5 + 7.9 * Math.pow((lv - FLOOR) / 8, 1 / 2.4); const c = this.stuff.wet; bindFbo(this.g.bowl.filmFbo); gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendEquationSeparate(gl.FUNC_ADD, gl.MAX); gl.blendFuncSeparate(gl.ONE, gl.ZERO, gl.ONE, gl.ONE); this.pf.use().set({ uAt: [x, z, r + 0.35 + 0.8 * k * Math.random(), Math.random() * 40], uCol: [c[0], c[1], c[2], k], uFW: FULL_W }); gl.bindVertexArray(emptyVAO()); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); }
 
   // ---------------------------------------------------------------- the picture
-  _common() { const s = this.stuff, w = this.phase, tri = 0.5 - 0.5 * Math.cos(w * Math.PI); Object.assign(this.u, { uMa: this.ta, uMb: this.tb, uDye: this.dye.a[0], uOff: this.dye.a[1], uDry: s.dry, uSoak: s.soaked, uWetC: s.wet, uTintC: s.tint, uButterC: s.butter, uMix: [this.stirring ? 1 : 0, this.one, this.stirring ? this.gloss : this.brown, this.t], uFW: FULL_W, uPh: this.odd ? [tri, 1 - tri] : [1 - tri, tri], uLand: this.land, uCastle: [this.sat, CASTLE.print, this.level, this.grit] }); return this.u; }
+  _common() { const s = this.stuff, w = this.phase, tri = 0.5 - 0.5 * Math.cos(w * Math.PI); Object.assign(this.u, { uMa: this.ta, uMb: this.tb, uDye: this.dye.a[0], uOff: this.dye.a[1], uDry: s.dry, uSoak: s.soaked, uWetC: s.wet, uTintC: s.tint, uButterC: s.butter, uMix: [this.stirring ? 1 : 0, this.one, this.stirring ? this.gloss : this.brown, this.t], uFW: FULL_W, uPh: this.odd ? [tri, 1 - tri] : [1 - tri, tri], uLand: this.land, uCastle: [this.sat, CASTLE.print, this.level, this.grit], uSeed: [(this.g.batch.seed % 97) * 0.13, lerp(0.2, 1, smooth(0, 3, this.still ?? 9))] }); return this.u; }
   get gloss() { return this.stirring ? this.grit : 1; }
   /** Paint what there is into the bowl's maps. */
   paint() { const b = this.g.bowl; Object.assign(this.mat.uniforms, this._common()); this.mat.uniforms.uCrag = this.stirring ? 0.10 * this.grit * (1 - this.one) : lerp(0.12, 0.16, this.sat); pass(this.p, b.maps.f, this.u); b.maps.finish(FULL_W, FULL_W); b.full.visible = true; this.fresh = false; }
