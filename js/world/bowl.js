@@ -37,7 +37,7 @@ void batter(inout Surf s,vec3 lp,float k){ // k: how much of it is still a wet m
   vec3 rl=mat3(uInv)*reflect(normalize(s.P-F_cam.xyz),s.coatN); float a=max(dot(rl.xz,rl.xz),1e-4),b=dot(lp.xz,rl.xz),t=(-b+sqrt(max(0.0,b*b-a*(dot(lp.xz,lp.xz)-104.0))))/a,see=smoothstep(8.2,9.5,lp.y+rl.y*t); // a mirror this deep in a bowl mostly sees the bowl
   float fr=0.04+0.96*pow(1.0-max(dot(s.coatN,normalize(F_cam.xyz-s.P)),0.0),5.0); s.emit+=vec3(0.62,0.56,0.45)*shIrr(vec3(0.0,1.0,0.0))*fr*s.coat*(1.0-see)*0.17; s.coat*=mix(1.0,mix(0.10,1.0,see),k); s.spec*=mix(1.0,mix(0.35,1.0,see),k);
   vec3 up=shIrr(vec3(0.0,1.0,0.0)),e=envSpec(s.P,reflect(normalize(s.P-F_cam.xyz),s.coatN),s.coatRough); float win=smoothstep(0.8,3.4,dot(e,vec3(1.0))/max(dot(up,vec3(1.0)),1e-3)); // the cream glaze all round throws warm light in and fills most of what the coat sees: only the window itself is left as a gleam
-  s.emit+=k*(s.albedo*vec3(1.0,0.72,0.42)*up*0.46*s.ao+e*fr*s.coat*(vec3(1.0,0.89,0.68)*win*1.6-1.0));
+  s.emit+=k*(s.albedo*vec3(1.0,0.60,0.20)*up*0.62*s.ao+e*fr*s.coat*(vec3(1.0,0.89,0.68)*win*1.6-1.0));
 }`;
 
 const GLAZE = `

@@ -169,7 +169,7 @@ export class Wet {
   at(x, z) { const i = clamp(Math.floor((x / FULL_W + 0.5) * N), 0, N - 1), j = clamp(Math.floor((z / FULL_W + 0.5) * N), 0, N - 1), o = j * N + i; return Math.max(this.B[o], this.A[o * 4] + this.A[o * 4 + 3], this.A[o * 4 + 1]); }
 
   // ---------------------------------------------------------------- the whisk
-  start() { if (this.stirring) return; this._common(); pass(this.pi, this.dye.writeFbo, this.u); this.dye.swap(); this.stirring = true; this.still = 0; this.swell = 0.2; }
+  start() { if (this.stirring) return; this._common(); pass(this.pi, this.dye.writeFbo, this.u); this.dye.swap(); this.stirring = true; this.still = 0; this.swell = 0.4; }
   /** The yolk gives: its colour goes into the mix here. */
   burst(x, z, r) { this.yolk = [x, z, r, 1]; }
   /** The whisk went from its last place to (x, z): dx, dz cm. ring: the wires, [[x, z, dx, dz] x8]. Returns how gritty it is right here. */
@@ -184,7 +184,7 @@ export class Wet {
   _step(len, dt, reset) { pass(this.ps, this.dye.writeFbo, { uD: this.dye.a[0], uO: this.dye.a[1], uWire: this.wires, uS: [len, clamp(1 - this.grit), dt, this.swirl * dt], uYolk: this.yolk || [0, 0, 1, 0], uK: [reset, lerp(0.022, 0.16, smooth(0.15, 1, 1 - this.grit)), lerp(0.16, 1.05, clamp(1 - this.grit)), 1 / this.dn], uFW: FULL_W }); this.dye.swap(); this.yolk = null; if (len > 0) this.still = 0; }
   _settle(dt) {
     const A = this.A, lv = this.level, k = 1 - Math.exp(-dt * lerp(0.05, 1.5, 1 - this.grit)); let off = 0; this.t += dt;
-    if (this.still < 4) { if (this.quietFrame) this._step(0, dt, 0); this.quietFrame = true; this.still += dt; this.swell = clamp(this.swell + dt * (this.still > 0.25 ? 0.42 : -1.1), 0.2, 1); /* the slow swells come up while it rests, and go down under the whisk */ this.swirl *= Math.pow(0.35, dt); }
+    if (this.still < 4) { if (this.quietFrame) this._step(0, dt, 0); this.quietFrame = true; this.still += dt; this.swell = clamp(this.swell + dt * (this.still > 0.25 ? 0.42 : -1.1), 0.4, 1); /* the slow swells come up while it rests, and go down under the whisk */ this.swirl *= Math.pow(0.35, dt); }
     for (let o = 0; o < N * N; o++) { if (this.R[o] > 9.8) continue; const i = o * 4, g = this.M[i + 3], f = k * (1.15 - g); const a = lv - A[i], b = lv - A[i + 1]; A[i] += a * f; A[i + 1] += (Math.max(A[i], lv) - A[i + 1]) * f; A[i + 3] *= 1 - f; off = Math.max(off, Math.abs(a) * (this.B[o] < lv ? 1 : 0)); }
     if (this.dirty || this.still < 4 || off > 0.01 && this.grit < 0.98) { this.dirty = false; this.tex(); return true; } return false;
   }
