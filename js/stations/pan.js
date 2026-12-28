@@ -76,9 +76,11 @@ export class Pan extends Station {
     for (const p of this.prints) { bindFbo(p.f); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); } gl.bindFramebuffer(gl.FRAMEBUFFER, null); this.bm.uniforms.uPrint = this.prints[0].t; this.liquid.clear(); const p = this.g.pan; p.fill(0); p.lend(this.liquid, false); p.visible(true); p.place(PAN_ON); this.blockItem.visible = true; this.pose(); batch.butter.print = [0, 0, 0];
   }
   enter(from) {
-    const g = this.g; if (this.cook.fire !== g.batch.fire) this.cook = new Cook(g.batch.fire, g.batch.seed ^ 0x77); this.live = true; this.ready = false; this.lens(1.6, true); g.setDay(g.batch.day, { center: [RING[0], 4, RING[2]], extent: 15 }); g.audio.room.at('hob'); g.hood(0.30); this.p0 = g.r.points.slice(0, 2).map(p => ({ ...p })); Object.assign(g.r.points[1], { pos: [40, 42, -52], color: [3300, 2950, 2300], radius: 15 }); // the open window as a lamp: what gives everything wet its long soft highlight
-    g.pan.lend(this.liquid, true); g.relight();
+    const g = this.g; if (this.cook.fire !== g.batch.fire) this.cook = new Cook(g.batch.fire, g.batch.seed ^ 0x77); this.live = true; this.ready = false; this.lens(1.6, true); g.setDay(g.batch.day, { center: [RING[0], 4, RING[2]], extent: 15 }); g.audio.room.at('hob'); g.hood(0.30); this.p0 = g.r.points.slice(0, 2).map(p => ({ ...p })); Object.assign(g.r.points[1], { pos: [40, 42, -52], color: [3300, 2950, 2300], radius: 15 }); this.lightK = from === 'knob' ? 0 : 1; // the open window as a lamp: what gives everything wet its long soft highlight
+    g.pan.lend(this.liquid, true); g.relight(); this.lightUp(0);
   }
+  /** Coming from the knob, the light arrives with the lens. The room was photographed with it full on. */
+  lightUp(dt) { if (this.lightK >= 1) return; const g = this.g, k = smooth(0, 1, this.lightK = Math.min(1, this.lightK + dt / 1.2)); g.hood(0.30 * k); g.r.points[1].color = [3300 * k, 2950 * k, 2300 * k]; }
   leave(to) {
     const g = this.g, b = g.batch.butter; this.held = this.press = null; while (this.cook.heat > 0.02 && this.where === 'plate') this.cook.step(0.1, 0); b.brown = +this.cook.brown.toFixed(3); if (this.leftAt === null) b.quiet = this.cook.quietFor; this.live = false; this.rest();
     for (const i of [0, 1]) Object.assign(g.r.points[i], this.p0 ? this.p0[i] : { color: [0, 0, 0] }); this.steam.clear(); this.smoke.clear();
@@ -146,7 +148,7 @@ export class Pan extends Station {
     pan.place([at[0], at[1] + this.jolt * 0.12 + (tr > 0.3 ? (this.R() - 0.5) * 0.006 * tr : 0), at[2]], 0, Math.abs(this.tip), this.tip >= 0 ? Math.PI : 0); pan.lend(F, true); const brown = c.brown, tint = lookOf(brown).tint; pan.colour(brown, tint); if (brown < 0.02) { const k = c.solids * 0.5; u.uFleckCol = u.uFleckCol.map((x, i) => lerp(x, [0.62, 0.42, 0.18][i], k)); }
     u.uBoil = c.boil; u.uTrem = tr; u.uLace = c.lace; u.uCloud = 0.80 * (1 - c.clear) * (1 - 0.5 * c.boil); const seen = !b.gone; u.uBlk = seen ? [b.x, b.z, b.hx, b.hz] : [0, 0, 0, 0]; u.uBlk2 = seen ? [Math.cos(b.yaw), Math.sin(b.yaw), b.corner, b.h] : [1, 0, 0, 0]; if (Math.abs(this.swirl) > 0.2 && ml > 20) g.audio.pan.swirl(clamp(Math.abs(this.swirl) / 5, 0, 1));
     this.pose(); this.bubble(dt, bursts); this.air(dt); if (!c.still) g.audio.pan.boil({ level: c.level, pops: c.pops, foam: c.fizz, hiss: c.hiss });
-    const fi = g.batch.fire, P = g.r.points[0]; P.pos = [RING[0], 2.4, RING[2]]; P.radius = 3.5; const fl = (0.9 + 0.1 * noise1(g.t * 9, 3)) * (6 + 16 * fi); P.color = [0.10 * fl, 0.26 * fl, 1.0 * fl];
+    const fi = g.batch.fire, P = g.r.points[0]; P.pos = [RING[0], 2.4, RING[2]]; P.radius = 3.5; const fl = (0.9 + 0.1 * noise1(g.t * 9, 3)) * (6 + 16 * fi); P.color = [0.10 * fl, 0.26 * fl, 1.0 * fl]; this.lightUp(dt);
     // a tick now and then once it burns, and while the iron cools
     if ((brown > 1.32 && this.where === 'ring') || (this.where === 'plate' && this.plateFor < 9)) { this.tickT = (this.tickT ?? 1) - dt; if (this.tickT <= 0) { g.audio.pan.tick(this.where === 'plate' ? 0.35 : 0.2); this.tickT = this.R.range(0.7, 2.4); } }
     if (this.where === 'plate' && !this.held) { this.plateFor += dt; this.ready = c.still && b.gone && this.plateFor > 0.25; } else if (this.where !== 'plate') this.ready = false;

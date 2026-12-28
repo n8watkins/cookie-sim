@@ -123,4 +123,4 @@ export class Pan {
   get over() { return this.volume > 0.5 ? this.level - this.lip()[1] + 0.35 : -9; }
   visible(on) { this.item.visible = on; this.live.visible = on && this.look.uSim > 0; this.pool.visible = on && !this.live.visible && this.volume > 0.5; }
 }
-export const PAN_ON = [RING[0], PAN_Y, RING[2]], PAN_OFF = [REST[0], REST[1], REST[2]];
+export const PAN_ON = [RING[0], PAN_Y, RING[2]], PAN_OFF = [REST[0], REST[1], REST[2]], PAN_ASIDE = -2.59; // the yaw that sends the handle off to the left when the range is what you look at

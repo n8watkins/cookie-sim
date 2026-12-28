@@ -45,7 +45,7 @@ export class Game {
   constructor(canvas, opts = {}) {
     this.canvas = canvas; const q = new URLSearchParams(location.search); this.opts = { ...Object.fromEntries(q), ...opts }; this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     GL.initGL(canvas); const soft = GL.caps.software; this.quality = +(this.opts.q ?? (soft ? 0 : 1)); this.r = new Renderer(canvas, { quality: this.quality, maxPixels: [1280 * 720, 1920 * 1080, 2560 * 1440][this.quality], envSize: this.opts.env ? +this.opts.env : this.quality ? 128 : 64 });
-    bakeSharedTextures(this.quality ? 96 : 64); this.room = buildRoom(this.r); this.cam = new CameraRig(this.r); if (this.reduced) this.cam.sway = 0; this.finger = new Finger(canvas, this); this.audio = new SilentAudio();
+    bakeSharedTextures(this.quality ? 96 : 64); this.room = buildRoom(this.r); this.cam = new CameraRig(this.r); if (this.reduced) { this.cam.sway = 0; this.cam.calm = 0.12; } this.finger = new Finger(canvas, this); this.audio = new SilentAudio();
     this.stations = {}; this.order = []; this.at = null; this.t = 0; this.idleFor = 0; this.fade = 1; this.fadeTo = 1; this.fadeRate = 1; this.fadeCol = [0, 0, 0]; this.exposure = 1; this.fire = 0; this.day = 0; this.dayShown = -1; this.after = []; this.frameMs = 16; this.scaleK = 1; this.fpsCap = 60;
     this.range = buildRange(this.r); this.save = this.load(); this.hot = this.corner(); this.batch = newBatch(this.opts.seed ? +this.opts.seed : undefined); this.w = canvas.clientWidth; this.h = canvas.clientHeight; this.food = new Food(this); this.food.oven.hot = this.hot; this.hotK = 1;
     this.pick = 0; this.hero = null; // the cookie in your hand: which one it was on the tray, and then the thing itself
