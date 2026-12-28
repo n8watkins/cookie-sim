@@ -9,7 +9,7 @@ import { v3, clamp, lerp, Spring, noise1, smooth } from '../core/mathx.js';
  */
 const KEYS = ['at', 'yaw', 'pitch', 'dist', 'w', 'h', 'focus', 'ap', 'ex', 'rise'];
 export class CameraRig {
-  constructor(r) { this.r = r; this.s = {}; this.shot = null; this.sway = 1; this._still = 1; this.t = 0; this.shake = 0; this.offset = [0, 0, 0]; this.speed = 1; }
+  constructor(r) { this.r = r; this.s = {}; this.shot = null; this.sway = 1; this.calm = 1; this._still = 1; this.t = 0; this.shake = 0; this.offset = [0, 0, 0]; this.speed = 1; }
   _full(q) { return { yaw: 0, pitch: 0.7, dist: 40, w: 24, h: 16, ap: 0.3, ex: 1, rise: 0.06, ...q, focus: q.focus || q.at }; }
   cut(shot) { const q = this.shot = this._full(shot); for (const k of KEYS) { this.s[k] = new Spring(k === 'dist' || k === 'w' || k === 'h' ? Math.log(q[k]) : q[k], 0.5); } this.r.cut && this.r.cut(); this.apply(); }
   /** Glide to a shot. time is roughly how long the move takes; the focus pull arrives first. */
@@ -27,7 +27,7 @@ export class CameraRig {
     const need = Math.max(h, w / asp), over = need / h; const back = clamp(Math.pow(over, 0.62), 1, 2.1); dist *= back; const fov = 2 * Math.atan(need / 2 / dist);
     const dir = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)]; const fwd = v3.mul(dir, -1), right = v3.norm(v3.cross(fwd, [0, 1, 0])), up = v3.cross(right, fwd);
     const lift = -g('rise') * need; const base = v3.mad(at, up, lift); let pos = v3.mad(base, dir, dist); const k = this.sway * this._still * dist * 0.00085, t = this.t; pos = v3.add(pos, v3.add(v3.mul(right, k * noise1(t * 0.31, 1) * 2.2), v3.mul(up, k * noise1(t * 0.27, 2) * 1.8))); let target = v3.add(base, v3.add(v3.mul(right, k * noise1(t * 0.23, 3) * 0.8), v3.mul(up, k * noise1(t * 0.29, 4) * 0.8)));
-    if (this.shake > 1e-3) { const s = this.shake; const j = [noise1(t * 31, 5) * s, noise1(t * 37, 6) * s, 0]; pos = v3.add(pos, j); target = v3.add(target, v3.mul(j, 0.7)); }
+    if (this.shake > 1e-3) { const s = this.shake * this.calm; const j = [noise1(t * 31, 5) * s, noise1(t * 37, 6) * s, 0]; pos = v3.add(pos, j); target = v3.add(target, v3.mul(j, 0.7)); }
     c.pos = v3.add(pos, this.offset); c.target = v3.add(target, this.offset); c.fov = clamp(fov, 0.05, 1.5); c.focus = Math.max(2, v3.dot(v3.sub(g('focus'), c.pos), v3.norm(v3.sub(c.target, c.pos)))); c.aperture = g('ap'); this.exposure = g('ex'); this.dist = dist; c.near = Math.max(0.6, dist * 0.06); this.right = right; this.up = up; this.fwd = fwd; this.span = [need * asp, need];
   }
   /** Would this point be inside the picture, with a margin (share of the frame), if the lens stood at `shot`? */

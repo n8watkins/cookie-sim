@@ -4,6 +4,7 @@ import { Station } from '../game/game.js';
 import { TimeDial } from '../sim/dial.js';
 import { m4, v3, clamp, lerp, smooth, damp, noise1 } from '../core/mathx.js';
 import { KNOB, TRAY, TRAY_IN, OVEN, ROOM } from '../world/layout.js';
+import { PAN_OFF, PAN_ASIDE } from '../world/pan.js';
 import { TRAY_W } from '../sim/tray.js';
 import { kit, element } from './oven.js';
 
@@ -22,7 +23,7 @@ export class Turn extends Station {
   enter(from) {
     const g = this.g, h = g.hero, b = g.batch, F = g.food; this.begin(); if (!h || !h.R) { g.go(this.next); return; } if (this.dial.batch !== b || this.dial.ball !== g.pick || !this.dial.times) this.dial.prepare(b, g.pick);
     this.eyes = g.eyes; this.eyes?.set(1); this.eyes?.open(1.5); g.audio.muffle(0); g.audio.room.at('oven'); g.audio.oven.glass(0); g.audio.eat.open(0.3); h.strings.clear(); h.visible(true); const other = h.half(1 - h.eaten); other.item.visible = other.salt.visible = false; h.bite = 1; this.pulled = this.dial.pulled; this.back = Math.max(60 * RAD, SPAN * clamp(this.pulled / this.dial.end, 0.2, 0.8)); this.fwd = SPAN - this.back;
-    this.ready = true; g.range.setDoor(0); g.range.setGlow(0.75 + 0.25 * b.fire); g.range.mats.glass.uniforms.uFog = 0; kit(g).fog(0); this.at0 = F.pos.slice(); F.place(TRAY_IN); F.shards.item.visible = false; F.item.uniforms.uLensR = [0, 0, 1e-3, 1e-3]; this._light(); g.cam.cut({ ...SHOT, ap: 1.4 }); g.cam.to(SHOT, 1.8); this._hold(); g.relight([57, -14, 58], true);
+    this.ready = true; g.range.setDoor(0); g.pan.place(PAN_OFF, PAN_ASIDE); g.range.setGlow(0.75 + 0.25 * b.fire); g.range.mats.glass.uniforms.uFog = 0; kit(g).fog(0); this.at0 = F.pos.slice(); F.place(TRAY_IN); F.shards.item.visible = false; F.item.uniforms.uLensR = [0, 0, 1e-3, 1e-3]; this._light(); g.cam.cut({ ...SHOT, ap: 1.4 }); g.cam.to(SHOT, 1.8); this._hold(); g.relight([57, -14, 58], true);
   }
   /** A plain white lamp that never changes and never lies, and the oven behind. */
   _light() {
