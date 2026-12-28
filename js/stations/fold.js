@@ -10,8 +10,8 @@ import { BOARD_TOP } from '../world/board.js';
 import { BOWL_IN, FLOUR_ML, LOFT, DOUGH_G, underAt } from '../world/bowl.js';
 
 const C = BOWL, NOTCH = 0.873, HOME = [0.6, -5.4]; // a notch is 50 degrees. HOME: where the spoon waits, at the far side (cm from the middle of the bowl)
-const WIDE = { at: [C[0] + 6.6, 5.4, C[2] + 0.8], yaw: 0.26, pitch: 0.64, dist: 54, w: 36, h: 21.5, focus: [C[0], 4.0, C[2]], ap: 0.30, ex: 0.92, rise: 0.02 };
-const CLOSE = { at: [C[0] + 0.3, 3.6, C[2] + 0.2], yaw: 0.26, pitch: 0.80, dist: 36, w: 21.5, h: 13.8, focus: [C[0], 3.9, C[2] + 0.4], ap: 0.34, ex: 0.98, rise: 0.02 };
+const WIDE = { at: [C[0] + 6.6, 5.4, C[2] + 0.8], yaw: 0.26, pitch: 0.64, dist: 54, w: 36, h: 21.5, focus: [C[0], 4.0, C[2]], ap: 0.30, ex: 0.92, rise: 0.02, tall: { w: 30, h: 40, pitch: 1.0, rise: -0.06 } };
+const CLOSE = { at: [C[0] + 0.3, 3.6, C[2] + 0.2], yaw: 0.26, pitch: 0.80, dist: 36, w: 21.5, h: 13.8, focus: [C[0], 3.9, C[2] + 0.4], ap: 0.34, ex: 0.98, rise: 0.02, tall: { w: 16, h: 24, pitch: 1.1, rise: -0.05 } };
 
 // ------------------------------------------------------------------ things
 /** A worn beech spoon. The head's middle is the origin, the handle runs along +x, the hollow side faces +y. */
@@ -62,7 +62,7 @@ void vertex(inout vec3 p,inout vec3 n){ float q=mix(uFlow.y,uFlow.x,p.y),a=p.x,e
   // ---------------------------------------------------------------- the shot
   enter() {
     const g = this.g, b = g.batch, w = g.bowl; this.st = 'add'; this.ready = false; g.stations.tide?.hand2bowl?.(); w.place(C, this.yaw = this.yawTo = 0); if (!w.live) w.wet(b); if (!g.board.pieces.n && b.pieces.length) g.board.lay(b);
-    g.cam.to(WIDE, 1.5); g.setDay(b.day, { center: [C[0], 4, C[2]], extent: 19 }); g.lamp({ color: [0, 0, 0] }); g.audio.room.at('bowl'); this.cup.visible = this.fill.visible = this.puffs.item.visible = true; this.clods.items.forEach(i => i.visible = true); this.pose(0); g.relight([C[0], 17, C[2] + 3]); this.board0 = b.pieces.map((_, i) => ({ i, on: true, ...g.board.where(i), v: [0, 0, 0] }));
+    g.cam.to(WIDE, 1.5); g.setDay(b.day, { center: [C[0], 4, C[2]], extent: 19 }); { const L = g.r.lights[0], c = L.color; L.color = [c[0] * 0.58, c[1] * 0.50, c[2] * 0.46]; } /* full sun would bleach the dough to lemon */ g.lamp({ color: [0, 0, 0] }); g.audio.room.at('bowl'); this.cup.visible = this.fill.visible = this.puffs.item.visible = true; this.clods.items.forEach(i => i.visible = true); this.pose(0); g.relight([C[0], 17, C[2] + 3]); this.board0 = b.pieces.map((_, i) => ({ i, on: true, ...g.board.where(i), v: [0, 0, 0] }));
   }
   handle = () => this.st === 'add' ? (!this.floured ? [C[0] + 11, 13, C[2] - 4] : [BOARD[0] - 6, 4, BOARD[2]]) : this.headAt();
   headAt() { const s = this.sp; return [C[0] + s.p[0], 4.5, C[2] + s.p[1]]; }
@@ -119,7 +119,7 @@ void vertex(inout vec3 p,inout vec3 n){ float q=mix(uFlow.y,uFlow.x,p.y),a=p.x,e
   }
 
   // ---------------------------------------------------------------- the spoon
-  begin2() { const g = this.g; g.bowl.left = DOUGH_G; this.st = 'fold'; this.foldT = 0; this.fly2 = 0; g.cam.to(CLOSE, 1.3); this.spoon.visible = true; this.sp = { p: HOME.slice(), y: 11, up: 1, lean: [3, -2], roll: 0, v: 0 }; this.air = 0.45; this.phase = 'back'; this.grab = null; g.tell('Pull the spoon from the far side of the bowl towards you.'); }
+  begin2() { const g = this.g; g.bowl.left = DOUGH_G; this.st = 'fold'; this.foldT = 0; this.fly2 = 0; g.cam.to(CLOSE, 1.3); this.spoon.visible = true; this.sp = { p: HOME.slice(), y: 11, up: 1, lean: [3, -2], roll: 0, v: 0 }; this.air = 0.45; this.phase = 'back'; this.grab = null; this.toward = g.w < g.h ? [-26.5, 1.8, -12] : null; g.tell('Pull the spoon from the far side of the bowl towards you.'); }
   /** How the bowl sees a direction in the world. */
   toBowl(dx, dz) { const c = Math.cos(this.g.bowl.yaw), s = Math.sin(this.g.bowl.yaw); return [dx * c - dz * s, dx * s + dz * c]; }
   release() { const s = this.sp; this.fly2 = 0; if (this.op) { this.phase = 'lift'; this.liftT = 0; } else if (this.phase !== 'back') { this.phase = 'back'; this.air = 0.3; } this.wrist = 0; }
@@ -143,7 +143,7 @@ void vertex(inout vec3 p,inout vec3 n){ float q=mix(uFlow.y,uFlow.x,p.y),a=p.x,e
     s.v = lerp(s.v, speed, damp(0.03, dt)); if (speed > 0.6) { const lb = this.toBowl(s.p[0], s.p[1]); g.audio.bowl.fold({ speed: clamp(speed / 22), stiff: st, dry: w.under }); g.audio.bowl.scrape(clamp(speed / 26) * smooth(2.2, 0.8, w.depth(lb[0], lb[1]))); }
     // the bowl turns a notch by itself, and the dough with it
     const dy = this.yawTo - this.yaw; if (Math.abs(dy) > 1e-4) { this.yaw += Math.sign(dy) * Math.min(Math.abs(dy), Math.max(0.12, Math.abs(dy) * 9) * dt * (this.turnFast ? 3 : 1)); if (!this.notched && Math.abs(this.yawTo - this.yaw) < 0.10) { this.notched = true; g.audio.bowl.notch(0.6); } w.place(C, this.yaw); }
-    this.foldT += dt; if ((w.folded >= 3.5 || this.foldT > 40) && !this.ready) { this.ready = true; } if (this.ready && !this.wasReady && !f.down && this.phase === 'wait') { this.wasReady = true; g.cam.to({ ...CLOSE, at: [C[0] - 1.6, 3.7, C[2] - 0.1], w: 25, h: 15.6, yaw: 0.33 }, 2.6); g.tell('It is dough now. Fold as long as you like; the tray waits on the left.'); }
+    this.foldT += dt; if ((w.folded >= 3.5 || this.foldT > 40) && !this.ready) { this.ready = true; } if (this.ready && !this.wasReady && !f.down && this.phase === 'wait') { this.wasReady = true; g.cam.to({ ...CLOSE, at: [C[0] - 1.6, 3.7, C[2] - 0.1], w: 25, h: 15.6, yaw: 0.33, tall: { w: 18.5, h: 26, pitch: 1.05, rise: -0.05 } }, 2.6); g.tell('It is dough now. Fold as long as you like; the tray waits on the left.'); }
     this.flecks(dt); this.poseSpoon(dt);
   }
   /** One small step of the spoon along e (world), h cm. */

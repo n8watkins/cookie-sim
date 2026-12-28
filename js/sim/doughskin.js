@@ -75,7 +75,7 @@ void main(){
   // ------------------------------------------------ colour
   float relief=hd-H; float bn=c.x*(0.82+0.50*(fbm2(pf*1.1+50.0,3)+0.15))*(1.0+0.35*gn2(pf*3.4+60.0)); float ex=S01(c.x*4.0); bn+=ex*(relief*0.85+0.045*lip+0.05*SS(0.45,0.05,d2e)); bn=max(0.0,bn);
   float floorB=min(bn,c.x*0.22+0.012); vec3 lab=doughLab(mix(bn,floorB,S01(crk*1.3)),uSkin.x); lab.x+=S01(crk*1.3)*2.0;
-  lab.x+=raw*(gn2(pm*2.2)*2.6+(N3(vec3(pm*1.7,0.1)).g-0.5)*9.0-3.5); lab.z+=raw*2.0; float peak=ex*(1.0-crk);
+  lab.x+=raw*(gn2(pm*2.2)*2.6+(N3(vec3(pm*1.7,0.1)).g-0.5)*9.0-4.5); lab.y+=raw*2.0; lab.z+=raw*1.5; float peak=ex*(1.0-crk);
   lab.x+=set*((n1.r-0.5)*13.0+(n0.g-0.5)*9.0+(n2.r-0.5)*9.0*fine)*(1.0-0.5*crk); lab.y-=set*(n1.r-0.5)*2.5; lab.x-=S01(pit*22.0)*6.0*set; lab.y+=S01(pit*22.0)*1.6*set;
   lab.xyz-=wet*vec3(7.0,-1.0,-3.5); // wet is darker and yellower
   float speck=dots2(pf*4.1+70.0,0.10+0.16*S01(uSkin.x),0.07,0.20).x*(0.35+0.65*everHot); lab=mix(lab,vec3(38.0,16.0,26.0),speck*S01(uSkin.x*1.1)*0.75); // browned milk solids
@@ -85,7 +85,7 @@ void main(){
   vec3 alb=lab2lin(lab); float rough=mix(0.62,0.30,wet); float sheen=uSkin.y*S01(fbm2(pf*0.7+90.0,3)*1.2+0.55)*(1.0-crk); rough=mix(rough,mix(0.80,0.47,sheen),set); rough=mix(rough,mix(0.42,0.85,uCool),crk*0.9); rough+=S01(pit*16.0)*0.15*set;
   vec3 cAlb=mix(vec3(0.066,0.030,0.0170),vec3(0.042,0.0170,0.0092),mT)*(0.86+0.40*N3(vec3(w*0.7,0.4)).r); float hot=SS(31.0,40.0,Ts); float cR=mix(0.42,mix(0.33,0.12,hot),mT)+(N3(vec3(w*1.9,0.6)).g-0.5)*0.08*(1.0-0.6*hot)+(N3(vec3(w*0.4,0.1)).r-0.5)*0.14*(1.0-hot); float crumb=dots2(w*6.0+5.0,0.07*mT,0.12,0.42).x; hh+=crumb*0.05*cmask; cAlb=mix(cAlb,alb,S01(crumb*4.0)); cR=mix(cR,0.8,S01(crumb*4.0));
   alb=mix(alb,cAlb,cmask); rough=mix(rough,cR,cmask); oH=vec4(hh,0,0,1); oC=vec4(max(alb,vec3(0.002)),clamp(rough,0.05,1.0));
-  float sss=mix(0.66,0.42,set); sss=mix(sss,0.62,crk); sss*=1.0-0.80*S01(bn*0.75); sss=mix(sss,0.03,cmask);
+  float sss=mix(0.50,0.42,set); sss=mix(sss,0.62,crk); sss*=1.0-0.80*S01(bn*0.75); sss=mix(sss,0.03,cmask);
   rough-=raw*uDamp*0.14*(1.0-cmask); float coat=max(wet,raw*uDamp*SS(0.35,0.75,N3(vec3(pm*0.30,0.6)).r+0.6*relief))*(1.0-cmask); coat=max(coat,crk*0.55*(1.0-uCool)); coat=max(coat,S01(0.22*set*SS(0.8,0.0,d2e)*(1.0-0.7*uCool))*(1.0-cmask)); oP=vec4(sss,coat,cmask,everHot); }`;
 
 const NRM_FS = `

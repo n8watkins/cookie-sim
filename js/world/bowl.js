@@ -77,12 +77,12 @@ void main(){ vec2 p=(uv-0.5)*uW,w=p+uLook.w; vec4 s=bic(uS,uv); float r=length(p
   vec4 n0=N3(vec3(w*0.62,0.3)),n1=N3(vec3(w*1.9,0.7)); float thin=SS(0.0,0.7,deep),gr=(n0.g-0.5)*0.05+(n1.r-0.5)*0.032; float body=mix(K,1.0,0.35*rag); float h=s.x+lumps*thin*body+gr*SS(0.0,0.25,deep)*mix(0.9*(1.0-uLook.y)*(1.0-uLook.y),1.0,K)*(1.0-0.6*uLook2.y);
   h+=thin*rag*seam*0.10; h+=ridge*0.13*uLook2.y*thin; float puff=fbm2(w*1.1+30.0,3)*0.16+(n1.g-0.5)*0.05+(0.5-abs(gn2(w*2.3+7.0)))*0.05; h+=dry*(puff+0.05)*SS(0.0,0.5,deep)*(0.35+0.65*uLook2.x); float men=exp(-deep/0.10)*(1.0-K)*0.09; h+=men*step(0.004,deep); h+=(1.0-K)*batterSwell(p,deep,uLook.w);
   // ---- colour
-  vec3 lab=doughLab(0.0,uLook.x); lab.x+=gn2(w*2.2)*2.0+(N3(vec3(w*1.7,0.1)).g-0.5)*8.0-3.5+lumps*8.0; lab.z+=2.0; float paler=dry>0.0?0.0:SS(-uLook2.w*0.6-0.02,0.0,T)*(1.0-uLook3.y); lab+=vec3(5.0,-1.0,-6.0)*paler; float sp=S01(uLook.x);
+  vec3 lab=doughLab(0.0,uLook.x); lab.x+=gn2(w*2.2)*2.0+(N3(vec3(w*1.7,0.1)).g-0.5)*8.0-4.5+lumps*8.0; lab.y+=2.0; lab.z+=1.5; float paler=dry>0.0?0.0:SS(-uLook2.w*0.6-0.02,0.0,T)*(1.0-uLook3.y); lab+=vec3(5.0,-1.0,-6.0)*paler; float sp=S01(uLook.x);
   float speck=dots2(w*4.1+70.0,0.10+0.16*sp,0.07,0.20).x; lab=mix(lab,vec3(38.0,16.0,26.0),speck*S01(uLook.x*1.1)*0.6); float dst=dots2(w*5.1+33.0,0.55*uLook2.z,0.08,0.26).x*SS(0.0,0.5,uLook2.w); lab=mix(lab,vec3(26.0,11.0,13.0),dst*0.85);
   float coc=SS(0.60,0.74,N3(vec3(q.xy*0.055,q.z*0.35+0.2)).r+0.10*(N3(vec3(w*0.5,0.4)).r-0.5))*S01(uLook2.z*4.0)*SS(0.1,0.8,uLook2.w); lab=mix(lab,vec3(46.0,15.0,24.0),coc*0.42);
   vec3 dough=lab2lin(lab),wet=batterCol(p,uWet,deep); vec3 c=exp(mix(log(max(wet,vec3(0.002))),log(max(dough,vec3(0.002))),SS(0.0,1.0,K))); float cav=S01(0.30-cr.y)*rag*K; c*=1.0-0.22*cav;
   vec3 fl=vec3(0.80,0.765,0.685)*(0.93+0.10*(n0.r-0.5)+0.10*(n1.g-0.5)); float edge=dry*(1.0-dry)*4.0; c=mix(c,fl,dry); c=mix(c,vec3(0.60,0.48,0.31),edge*0.30);
-  float op=1.0-K; float satin=0.10*uLook.y+0.20*uLook2.y+0.22*uLook.y*(1.0-uLook2.x)*0.4; float ro=mix(mix(0.62,0.50,uLook2.y),0.22,op); oH=vec4(max(h,0.0),0,0,1); oC=vec4(max(c,vec3(0.002)),mix(ro,0.97,dry)); oP=vec4(0.62*(1.0-dry*0.6),mix(satin,0.95,op)*(1.0-dry),op*(1.0-dry),0.0); }`;
+  float op=1.0-K; float satin=0.10*uLook.y+0.20*uLook2.y+0.22*uLook.y*(1.0-uLook2.x)*0.4; float ro=mix(mix(0.62,0.50,uLook2.y),0.22,op); oH=vec4(max(h,0.0),0,0,1); oC=vec4(max(c,vec3(0.002)),mix(ro,0.97,dry)); oP=vec4(0.46*(1.0-dry*0.6),mix(satin,0.95,op)*(1.0-dry),op*(1.0-dry),0.0); }`;
 const BOWL_SHADE = `${BATTER_SHADE}
 void foodShade(inout Surf s,vec2 xz,vec4 c,vec4 pr,vec4 nm,vec3 lp){ float d=smoothstep(0.80,0.95,c.a); s.powder=mix(s.powder,1.0,d); s.spec=mix(s.spec,0.25,d); s.sheen=0.5*d; s.sss=mix(s.sss,vec3(0.30,0.27,0.22),d); s.thin+=0.10*d; s.thinCol=mix(s.thinCol,vec3(0.9,0.8,0.62),d); batter(s,lp,clamp(pr.g/0.95,0.0,1.0)); }`;
 // What dough leaves on the glaze: a thin smear with the marks of the spoon in it

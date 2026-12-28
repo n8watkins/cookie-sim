@@ -12,6 +12,7 @@ import { mould, MOULD } from '../sim/shards.js';
 
 const PIVOT = [BOARD[0] + SLAB_AT[0], BOARD[2] + SLAB_AT[1]];          // the board turns around here
 const AT = [BOARD[0] - 3.5, BOARD_TOP + 0.5, BOARD[2] + 0.4];   // what the lens looks at
+const WORK = { at: AT, yaw: -0.10, pitch: 0.87, dist: 34, w: 17, h: 11, ap: 0.20, ex: 0.86, rise: 0.02, focus: [AT[0], BOARD_TOP + 0.7, AT[2] + 0.6], tall: { at: [AT[0] + 0.6, AT[1], AT[2]], w: 14.5, pitch: 1.15, rise: -0.02 } };
 const LEAN = 0.31, HAND = [Math.sin(LEAN), Math.cos(LEAN)];      // which way the handle points, in plan (x, z): lower right in the picture
 const TALL = 4.3, HOVER = 0.85 + 1.25, HEEL = 15.5, TIP = -25;   // blade height, how high it waits over the wood, and where it ends along its own length
 const BITE = 0.026, FULL = 0.150;                                // how far down the finger goes (in screen widths of a phone, or heights of a wide screen) before it bites, and until it gives
@@ -51,7 +52,7 @@ export class Slab extends Station {
 
   enter() {
     const g = this.g, b = g.batch; if (!b.pieces.length && g.board.sim.list.length) g.board.sync(b); this.show(true); this.mode = 'hover'; this.away = 1; this.s = this.sT = 0.6; this.y = HOVER; this.ready = b.cuts >= 3;
-    g.cam.to({ at: AT, yaw: -0.10, pitch: 0.87, dist: 34, w: 17, h: 11, ap: 0.20, ex: 0.86, rise: 0.02, focus: [AT[0], BOARD_TOP + 0.7, AT[2] + 0.6] }, 1.5); g.r.camera.aoRadius = 1.3; g.r.camera.aoStrength = 1.7;
+    this.toward = [BOWL[0] + (g.w < g.h ? 8.8 : 7), 8.5, BOWL[2] + 2]; this.calm = 6; /* people stop to choose a cut: leave them be, and then show no more of the bowl than its near side */ g.cam.to(WORK, 1.5); this.work = g.cam.shot; g.r.camera.aoRadius = 1.3; g.r.camera.aoStrength = 1.7;
     const d = g.setDay(b.day, { center: [AT[0] + 1, BOARD_TOP, AT[2]], extent: 15 }), L = g.r.lights[0]; L.pos = v3.norm([d.sun[0] - 0.08, d.sun[1] + 0.06, d.sun[2] + 0.16]); L.color = v3.mul(d.col, 0.86); L.radius = 0.010; this.shades(false); g.lamp({ color: [0, 0, 0] }); g.audio.room.at('board'); g.relight();
   }
   /** The bowl stands between the sun and the board. Its shadow would lie across half the slab, so while you cut it throws none. */
@@ -80,7 +81,7 @@ export class Slab extends Station {
     else if (this.drag === 'board') { const G = f.onY(BOARD_TOP); if (!G) return; const x = G[0] - PIVOT[0], z = G[2] - PIVOT[1], ex = G[0] - this.gx, ez = G[2] - this.gz; this.pull += clamp((z * ex - x * ez) / Math.max(x * x + z * z, 20), -0.5, 0.5); this.gx = G[0]; this.gz = G[2]; }
     else if (this.drag === 'piece') { this.carry(f); if (f.y > g.h - 5 && dy > 0) this.eat(); }
   }
-  up(f) { if (this.drag === 'piece' && f.y > this.g.h * 0.95) this.eat(); this.letGo(); if (this.drag === 'knife' && (this.mode === 'hold' || this.mode === 'bite')) this.mode = 'hover'; this.drag = null; }
+  up(f) { if (this.drag && this.g.cam.shot !== this.work) { this.g.cam.to(WORK, 1.2); this.work = this.g.cam.shot; } /* back to the board, if the lens had drifted off to the bowl */ if (this.drag === 'piece' && f.y > this.g.h * 0.95) this.eat(); this.letGo(); if (this.drag === 'knife' && (this.mode === 'hold' || this.mode === 'bite')) this.mode = 'hover'; this.drag = null; }
   letGo() { const b = this.held, B = this.g.board; if (!b) return; this.held = null; b.held = null; B.sim.wake(b); if (b.y < 0.05) { const v = Math.hypot(b.vx, b.vz); if (v > 40) { b.vx *= 40 / v; b.vz *= 40 / v; } } if (b.touch && b.touch[2] > 0.35) { const a = this.R() * 6.283, q = b.r * 0.5, x = b.x + Math.cos(a) * q, z = b.z + Math.sin(a) * q; B.stamp([[x, z, x + Math.cos(a) * 0.9, z + Math.sin(a) * 0.9], [2, 0.24, b.touch[2] * 0.75, a * 9]]); } }
   /** The held piece goes where the finger is; towards the bottom of the picture it comes up to meet you. */
   carry(f) { const b = this.held; if (!b || !b.held) return; const H = b.held, k = smooth(0.70, 0.97, f.y / this.g.h); H.y = k * 5; const G = f.onY(BOARD_TOP + b.thick + H.y); if (!G) return; const p = this.g.board.local(clamp(G[0], AT[0] - 13, AT[0] + 14), clamp(G[2], BOARD[2] - 9.5, 40)); H.x = p[0]; H.z = p[1]; }
