@@ -17,22 +17,28 @@ import { TRAY } from './layout.js';
 export const FOOD_Y = 0.19;       // height of the paper's surface above the tray's origin
 export const TICK = 0.5;          // oven seconds per physics tick
 
+/** Chocolate that has been through dough: a smear on the faces, and a rag of dough climbing up from where it goes in (uv.x: height above the dough, uv.y: above the middle of the piece, cm; the top half stays chocolate however deep it sits). */
+const STUCK = CHOCOLATE.replace('void surface(', 'void choc(') + `
+#include <doughcolour>
+uniform float uTint;
+void surface(inout Surf s,in V v){ choc(s,v); if(uMelt>0.98) return; s.N=normalize(mix(v.N,s.N,mix(0.42,1.0,uMelt))); vec3 q=v.O+v.aux.z*7.3; vec4 a=N3(q*0.36+0.2),b=N3(q*1.1+0.5),c=N3(q*3.1+0.1); float n=(a.r-0.5)*0.55+(b.g-0.5)*0.24+(c.r-0.5)*0.05; float k=smoothstep(0.05,-0.08,v.uv.x-n*0.75)*smoothstep(0.16,-0.10,v.uv.y-n*0.8); k=max(k,smoothstep(0.15,0.36,n)*0.55); k*=1.0-uMelt; if(k<=0.0) return;
+  vec3 d=lab2lin(doughLab(0.0,uTint)-vec3(11.0-16.0*(c.r-0.5)-9.0*(b.r-0.5),0.0,-2.0)); s.albedo=mix(s.albedo,d,k); s.rough=mix(s.rough,0.62,k); s.sss=mix(s.sss,d*0.35,k); vec3 g=vec3(b.r-0.5,c.r-0.5,c.g-0.5); s.N=normalize(s.N+g*0.9*k); s.Nd=normalize(mix(s.Nd,v.N,0.5*k)); }`;
 /**
  * The solid shards sticking out of raw dough: one mesh, one transform per shard. They ride the dough down as it slumps, and as
  * each one melts it settles to exactly where the skin draws it, and the skin takes over.
  */
 class Shards {
   constructor(max) {
-    this.max = max; this.xf = new Float32Array(max * 8); this.tex = tex2D(2, max, 'rgba32f', { filter: 'nearest' }); this.list = []; this.geo = new Geo();
-    this.mat = new Material('shards', CHOCOLATE, { vert: `uniform sampler2D uXf; void vertex(inout vec3 p,inout vec3 n){ int id=int(aAux.w+0.5); vec4 a=texelFetch(uXf,ivec2(0,id),0),q=texelFetch(uXf,ivec2(1,id),0); p=qrot(q,p*a.w)+a.xyz; n=qrot(q,n); }`, defines: { KEEP_LOCAL: true }, noEnv: true, uniforms: { uMelt: 0, uXf: this.tex } });
+    this.max = max; this.xf = new Float32Array(max * 12); this.tex = tex2D(3, max, 'rgba32f', { filter: 'nearest' }); this.list = []; this.geo = new Geo();
+    this.mat = new Material('shards', STUCK, { vert: `uniform sampler2D uXf; void vertex(inout vec3 p,inout vec3 n){ int id=int(aAux.w+0.5); vec4 a=texelFetch(uXf,ivec2(0,id),0),q=texelFetch(uXf,ivec2(1,id),0),h=texelFetch(uXf,ivec2(2,id),0); p=qrot(q,p*a.w)+a.xyz; n=qrot(q,n); vUV=vec2(p.y-(h.x+h.y*dot(p.xz-a.xz,h.zw)),p.y-a.y); }`, defines: { KEEP_LOCAL: true }, noEnv: true, uniforms: { uMelt: 0, uTint: 0.6, uXf: this.tex } });
     this.item = new Item(this.geo.build(), this.mat, { name: 'shards' });
   }
   clear() { this.list = []; this.geo = new Geo(); this.item.mesh.count = 0; }
   /** b: the lump as makeBall made it, standing at (x, z). lump: its number, handed back to step(). */
   add(b, x, z, lump) {
     const R = (k, s) => { const v = Math.sin((k + s * 57.3) * 127.1) * 43758.5453; return v - Math.floor(v); };
-    for (const c of b.chunks) { if (this.list.length >= this.max) break; const id = this.list.length, r = Math.hypot(c.x, c.z), rr = Math.min(1, r / b.r), H = b.h * Math.pow(Math.max(0, 1 - Math.pow(rr, 2.5)), 0.56), k = c.seed || 0.5, lean = 0.25 + 0.75 * rr, flat = quat.axis([0, 1, 0], -c.rot);
-      this.list.push({ x, z, r, cx: r > 1e-4 ? c.x / r : 1, cz: r > 1e-4 ? c.z / r : 0, z01: c.z01, out: 0.10 + 0.16 * R(k, 3), thick: c.thick, H, q: quat.mul(quat.axis([Math.cos(k * 40), 0, Math.sin(k * 40)], lean * (R(k, 1) - 0.35) * 1.5), flat), flat, lump, m: 0 }); this.geo.add(shardGeo(c, id)); }
+    for (const c of b.chunks) { if (this.list.length >= this.max) break; const id = this.list.length, r = Math.hypot(c.x, c.z), rr = Math.min(1, r / b.r), H = b.h * Math.pow(Math.max(0, 1 - Math.pow(rr, 2.5)), 0.56), k = c.seed || 0.5, lean = 0.62 + 0.55 * rr, flat = quat.axis([0, 1, 0], -c.rot);
+      this.list.push({ R: b.r, sink: (c.size || 0.5) * (0.10 + 0.14 * R(k, 5)) + Math.max(0, (b.rough ?? 1) - 1) * 0.11 * b.h, push: R(k, 6) < 0.72 && rr > 0.3 ? clamp(b.r * Math.pow(Math.max(0, 1 - Math.pow(clamp((c.z01 * H + 0.1) / b.h, 0, 1), 1.786)), 0.4) - 0.14 - 0.30 * (c.size || 0.5) - r, 0, 1.6) : 0, x, z, r, cx: r > 1e-4 ? c.x / r : 1, cz: r > 1e-4 ? c.z / r : 0, z01: c.z01, out: 0.10 + 0.16 * R(k, 3), thick: c.thick, H, q: quat.mul(quat.axis([Math.cos(k * 40), 0, Math.sin(k * 40)], lean * (R(k, 1) > 0.42 ? 0.35 + 1.1 * (R(k, 1) - 0.42) : -0.9 + 1.5 * R(k, 1)) * 1.45), flat), flat, lump, m: 0 }); this.geo.add(shardGeo(c, id)); }
     const m = this.geo.build(); this.item.mesh.free(); this.item.mesh = m; this.write();
   }
   /** One tick. twins: lump number -> CookieTwin. Returns true while anything is still solid. */
@@ -41,8 +47,8 @@ class Shards {
     this.write(); return solid;
   }
   write() {
-    let mx = 0; this.list.forEach((s, i) => { const k = smooth(0.1, 0.9, s.m), y0 = clamp(s.z01 * s.H + s.out, s.thick * 0.42, s.H - s.thick * (0.02 + s.out)), y1 = Math.max(Math.min(s.z01 * s.H + s.thick * 0.5, s.H + s.thick * 0.42), s.thick * 0.75) - s.thick * 0.5; this.xf.set([s.x + s.cx * s.r, lerp(y0, y1, k), s.z + s.cz * s.r, s.m >= 1 ? 0 : 1 - 0.08 * k, ...quat.slerp(s.q, s.flat, k)], i * 8); if (s.m < 1) mx = Math.max(mx, s.m); });
-    gl.bindTexture(gl.TEXTURE_2D, this.tex.id); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 2, this.max, gl.RGBA, gl.FLOAT, this.xf); gl.bindTexture(gl.TEXTURE_2D, null); this.mat.uniforms.uMelt = mx;
+    let mx = 0; this.list.forEach((s, i) => { const k = smooth(0.1, 0.9, s.m), y0 = clamp(s.z01 * s.H + s.out, s.thick * 0.42, s.H - s.thick * (0.02 + s.out) * (s.push > 0 ? 0 : 1)), y1 = Math.max(Math.min(s.z01 * s.H + s.thick * 0.5, s.H + s.thick * 0.42), s.thick * 0.75) - s.thick * 0.5; const deep = (1 - k) * s.sink, r = s.r + (1 - k) * s.push - deep * 0.8 * Math.min(1, s.r / Math.max(s.R, 0.1)); this.xf.set([s.x + s.cx * r, lerp(y0, y1, k) - deep * 0.75, s.z + s.cz * r, s.m >= 1 ? 0 : 1 - 0.08 * k, ...quat.slerp(s.q, s.flat, k), s.H - s.push * 2.2, -s.H * 0.9 * Math.pow(Math.min(1, s.r / Math.max(s.R, 0.1)), 1.5) / Math.max(s.R, 0.1) * 1.4, s.cx, s.cz], i * 12); if (s.m < 1) mx = Math.max(mx, s.m); });
+    gl.bindTexture(gl.TEXTURE_2D, this.tex.id); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 3, this.max, gl.RGBA, gl.FLOAT, this.xf); gl.bindTexture(gl.TEXTURE_2D, null); this.mat.uniforms.uMelt = mx;
   }
 }
 
@@ -50,7 +56,7 @@ export class Food {
   constructor(g) {
     this.g = g; const q = g.quality; this.sim = new TraySim({ simW: 256, synW: q ? 1536 : 1024 }); this.skin = new DoughSkin(this.sim); this.tray = buildTray(g.r);
     const ww = q > 1 ? 2048 : q ? 1536 : 1024, fw = q > 1 ? 1536 : 1024; this.wide = new SkinMaps(ww, ww * 0.75); this.fine = new SkinMaps(fw, fw * 0.75, { chunks: true });
-    this.mat = reliefMaterial('food', SHADE, { defines: { LENS: true, CRAGS: true, MAXS: q > 1 ? 96 : q ? 64 : 48 }, uniforms: { uCrag: 0.3, uPop: this.pops = new Float32Array(16 * 4), uTremble: 0 } });
+    this.mat = reliefMaterial('food', SHADE, { defines: { LENS: true, CRAGS: true, RAWCRAGS: true, MAXS: q > 1 ? 96 : q ? 64 : 48 }, uniforms: { uCrag: 0.3, uPop: this.pops = new Float32Array(16 * 4), uTremble: 0, uFilm: 0 } });
     this.item = new Item(reliefBox(TRAY_W, 5.2, TRAY_D), this.mat, { name: 'food', uniforms: { uH: this.wide.H, uNm: this.wide.N, uCm: this.wide.C, uPm: this.wide.P, uH2: this.fine.H, uNm2: this.fine.N, uCm2: this.fine.C, uPm2: this.fine.P, uBoxS: [TRAY_W, 5.2, TRAY_D, TRAY_W / ww], uRegionR: [0, 0, 0, 0], uLensR: [0, 0, 1e-3, 1e-3], uLensT: 14 / fw } }); g.r.add(this.item); this.shards = new Shards(320); g.r.add(this.shards.item); this.hand = null;
     this.finePeriod = 1 / 20; this.widePeriod = 1 / 5; this._f = this._w = 9; this._pop = 0; this.oven = new Oven(190); this.reset(g.batch);
   }
@@ -60,20 +66,22 @@ export class Food {
     this.place(TRAY); this.rate = 0; this.oven.inside = false; this.oven.lit = true; this.oven.air = this.oven.tray = 22; this.oven.door = 0; this.mat.uniforms.uTremble = 0;
   }
   /** Call when a choice that changes the dough's looks or behaviour has been made (after folding, after the afternoon). */
-  relook() { const b = this.batch, d = this.dough = doughOf(b); this.f = factors(d); this.sim.dough = { ...this.sim.dough, ...d }; this.sim.f = this.f; Object.assign(this.skin.look, { tint: clamp(b.butter.brown, 0, 1.6), gloss: b.gloss, crag: lerp(1, 0.25, b.over), under: b.under, over: b.over, dust: b.dust, seed: (b.seed % 97) * 0.13 }); for (const l of this.lumps) l.twin.f = this.f; this.dirtyFine = this.dirtyWide = true; }
+  relook() { const b = this.batch, d = this.dough = doughOf(b); this.f = factors(d); this.sim.dough = { ...this.sim.dough, ...d }; this.sim.f = this.f; Object.assign(this.skin.look, { tint: clamp(b.butter.brown, 0, 1.6), gloss: b.gloss, crag: lerp(1, 0.25, b.over), under: b.under, over: b.over, dust: b.dust, damp: 1 - b.chill, seed: (b.seed % 97) * 0.13 }); this.shards.mat.uniforms.uTint = clamp(b.butter.brown, 0, 1.6); for (const l of this.lumps) l.twin.f = this.f; this.dirtyFine = this.dirtyWide = true; }
   /**
-   * Put a lump down. l: {x, z, mass, seed, axis?, squash?, rough?, chunks?} with x, z in tray cm (0,0 = middle, +z toward the baker).
+   * Put a lump down. l: {x, z, mass, seed, axis?, squash?, flat? (0 as rolled .. 0.35 thrown down hard; below 0 = taller), rough?, chunks?} with x, z in tray cm (0,0 = middle, +z toward the baker).
    * chunks: [{x, z, z01, rot, size, thick, planes, seed, ref?}] relative to the lump; use chunksOf(batch, lump) from game/batch.js.
    */
   add(l) {
     const b = this._ball(l); this.sim.addBall(b); this.shards.add(b, l.x, l.z, this.lumps.length);
     const e = { ...l, r: b.r, h: b.h, chunks: b.chunks, twin: new CookieTwin(b.r, b.h, this.f), i: this.lumps.length }; e.twin.T.forEach((_, i) => { if (e.twin.h[i] > 0) e.twin.T[i] = e.twin.Ts[i] = b.T; }); e.look = e.twin.look(); this.lumps.push(e); this.maxH = Math.max(this.maxH, b.h * 1.25); this._touch(); return e;
   }
+  /** Put every lump down again where it is: the dough's temperature is set when it lands, so do this when the afternoon has cooled it. */
+  relay() { if (this.lumps.length && !this.log.length) this.unput(-1); }
   /** Take lump i off the paper again, before baking. Returns its description, ready for hold() or add(). The others keep their places. */
-  unput(i) { const L = this.lumps.map(({ x, z, mass, seed, axis, squash, rough, chunks, pieces, T }) => ({ x, z, mass, seed, axis, squash, rough, chunks, pieces, T })), out = L.splice(i, 1)[0]; this.sim.reset(this.dough, this.batch.seed % 9973); this.shards.clear(); this.lumps = []; this.maxH = 0.5; for (const l of L) this.add(l); this._touch(); return out; }
+  unput(i) { const L = this.lumps.map(({ x, z, mass, seed, axis, squash, flat, rough, chunks, pieces, T }) => ({ x, z, mass, seed, axis, squash, flat, rough, chunks, pieces, T })), out = i >= 0 ? L.splice(i, 1)[0] : null; this.sim.reset(this.dough, this.batch.seed % 9973); this.shards.clear(); this.lumps = []; this.maxH = 0.5; for (const l of L) this.add(l); this._touch(); return out; }
   /** A baked cookie leaves the tray (somebody is holding it) or comes back. Its grease stays on the paper. */
   gone(i, on = true) { const l = this.lumps[i], o = ((i + 1) & 31) * 4; if (!l || !!l.gone === on) return; l.gone = on; const t = this.sim.lumpTab; if (on) { l._z = t[o + 2]; t[o + 2] = -1000; } else t[o + 2] = l._z; this.dirtyFine = this.dirtyWide = true; }
-  _ball(l) { const b = makeBall(l.x || 0, l.z || 0, l.seed, { mass: l.mass, rough: l.rough ?? this.skin.look.crag }); if (l.chunks) b.chunks = l.chunks; if (l.axis != null) b.axis = l.axis; if (l.squash != null) b.squash = l.squash; b.T = l.T ?? this.f.T0; return b; }
+  _ball(l) { const b = makeBall(l.x || 0, l.z || 0, l.seed, { mass: l.mass, rough: l.rough ?? this.skin.look.crag }); if (l.chunks) b.chunks = l.chunks; if (l.axis != null) b.axis = l.axis; if (l.squash != null) b.squash = l.squash; if (l.flat) { b.r *= 1 + l.flat; b.h /= (1 + l.flat) * (1 + l.flat); } b.T = l.T ?? this.f.T0; return b; }
 
   /** A second, spare patch of dough simulation. The hand uses it while there are lumps to carry; the turn uses it after that. */
   get spare() { if (!this._spare) { const sim = new TraySim({ simW: 256, synW: 512 }); this._spare = { sim, skin: new DoughSkin(sim) }; } return this._spare; }
@@ -82,9 +90,9 @@ export class Food {
    * The lump stands on the origin of the matrix, y up, about {r, h} cm (returned).
    */
   hold(l) {
-    const { sim, skin } = this.spare; if (!this.hand) { const maps = new SkinMaps(768, 768, { chunks: true }), mat = reliefMaterial('handful', '', { defines: { CRAGS: true, MAXS: 64 }, uniforms: { uCrag: 0.3 } }); const item = new Item(reliefBox(1, 1, 1), mat, { name: 'handful', uniforms: { uH: maps.H, uNm: maps.N, uCm: maps.C, uPm: maps.P, uRegionR: [0, 0, 0, 0] } }); this.hand = { maps, mat, item, shards: new Shards(320) }; this.g.r.add(item); this.g.r.add(this.hand.shards.item); }
+    const { sim, skin } = this.spare; if (!this.hand) { const maps = new SkinMaps(768, 768, { chunks: true }), mat = reliefMaterial('handful', '', { defines: { CRAGS: true, RAWCRAGS: true, MAXS: 64 }, uniforms: { uCrag: 0.3 } }); const item = new Item(reliefBox(1, 1, 1), mat, { name: 'handful', uniforms: { uH: maps.H, uNm: maps.N, uCm: maps.C, uPm: maps.P, uRegionR: [0, 0, 0, 0] } }); this.hand = { maps, mat, item, shards: new Shards(320) }; this.g.r.add(item); this.g.r.add(this.hand.shards.item); }
     const H = this.hand, b = this._ball({ ...l, x: 0, z: 0 }), w = b.r * 2 * 1.35 + 0.8; sim.reset(this.dough, this.batch.seed % 9973); sim.addBall(b); Object.assign(skin.look, this.skin.look); skin.bang = skin.cool = 0; skin.updateDistance(); skin.paint(H.maps, [0, 0, w, w]); if (H.item.mesh.w !== w) { H.item.mesh.free(); H.item.mesh = reliefBox(w, b.h * 1.4 + 0.3, w); H.item.mesh.w = w; }
-    H.item.uniforms.uBoxS = [w, b.h * 1.4 + 0.3, w, w / H.maps.w]; H.mat.uniforms.uCrag = 0.30 * lerp(1, 0.45, this.batch.over); H.shards.clear(); H.shards.add(b, 0, 0, 0); H.item.visible = H.shards.item.visible = true; H.lump = l; this.holdAt(m4.id()); return { r: b.r, h: b.h };
+    H.item.uniforms.uFrom = [l.x || 0, 0, l.z || 0]; H.shards.mat.uniforms.uTint = this.shards.mat.uniforms.uTint; H.item.uniforms.uBoxS = [w, b.h * 1.4 + 0.3, w, w / H.maps.w]; H.mat.uniforms.uCrag = 0.30 * lerp(1, 0.45, this.batch.over); H.shards.clear(); H.shards.add(b, 0, 0, 0); H.item.visible = H.shards.item.visible = true; H.lump = l; this.holdAt(m4.id()); return { r: b.r, h: b.h };
   }
   holdAt(m) { const H = this.hand; if (!H) return; H.item.model = H.shards.item.model = m; H.item.uniforms.uInv = m4.inv(m); }
   letGo() { if (this.hand) { this.hand.item.visible = this.hand.shards.item.visible = false; this.hand.lump = null; } }
@@ -137,8 +145,9 @@ export class Food {
 
 // While water is leaving, the food is never still: highlights tremble, and each crackle leaves a dimple that heals.
 const SHADE = `
-uniform vec4 uPop[16]; uniform float uTremble;
+uniform vec4 uPop[16]; uniform float uTremble,uFilm; // uFilm: 1 = a real film of butter and syrup lies on what is wet, so it mirrors the element as one clean shape
 void foodShade(inout Surf s,vec2 xz,vec4 c,vec4 pr,vec4 nm,vec3 lp){
+  float fk=uFilm*smoothstep(0.25,0.85,pr.g)*(1.0-pr.b); if(fk>0.001){ s.albedo*=mix(vec3(1.0),vec3(0.80,0.70,0.56),fk); s.coat=mix(s.coat,1.0,fk); s.coatRough=mix(s.coatRough,0.10,fk); s.coatN=normalize(mix(s.coatN,s.Nd,0.85*fk)); }
   float k=uTremble*(0.35+0.65*pr.g); if(k>0.001){ float t=F_jit.w; vec4 a=N3(vec3(xz*0.32,t*0.9)),b=N3(vec3(xz*0.75+0.3,t*1.7)); vec2 d=((a.rg-0.5)*0.55+(b.rg-0.5)*0.35)*k; s.coatN=normalize(s.coatN+vec3(d.x,0.0,d.y)); s.N=normalize(s.N+vec3(d.x,0.0,d.y)*0.30*pr.g); }
   for(int i=0;i<16;i++){ vec4 p=uPop[i]; if(p.w<=0.0) continue; vec2 e=xz-p.xy; float r=length(e),R=0.055*p.w*(1.0+p.z*3.0); if(r>R*2.4) continue; float life=exp(-p.z*7.0); float ring=exp(-pow((r-R)/(R*0.45),2.0)); vec2 n=e/max(r,1e-3)*(r<R?1.0:-1.0)*ring*0.9*life; s.N=normalize(s.N+vec3(n.x,0.0,n.y)); s.coatN=normalize(s.coatN+vec3(n.x,0.0,n.y)); s.coat=max(s.coat,ring*life*0.9); s.ao*=1.0-0.5*life*smoothstep(R,0.0,r); }
 }`;

@@ -29,10 +29,13 @@ layout(location=0) out vec4 oA; layout(location=1) out vec4 oB; layout(location=
 void main(){
   oA=texelFetch(uA,ivec2(gl_FragCoord.xy),0); oB=texture(uB,uv); oC=texture(uC,uv); oE=texture(uE,uv);
   vec2 p=(uv-0.5)*uSize-uBall.xy; float sd=uBall2.x, k=uBall2.w; vec2 ax=vec2(cos(uBall3.x),sin(uBall3.x)); p=p+ax*dot(p,ax)*(1.0/(1.0+uBall3.y)-1.0); p*=sqrt(1.0+uBall3.y);
+  float j=clamp((k-1.0)*1.4,0.0,1.0); k=min(k,1.6); // rough above 1: torn off by hand, no two alike
   float ang=atan(p.y,p.x); vec2 a=vec2(cos(ang),sin(ang));
-  float R=uBall.z*(1.0+(0.05*gn2(a*1.3+sd)+0.035*gn2(a*3.6+sd*3.1))*(0.4+k)); float r=length(p)/R;
-  float dome=r<1.0?pow(1.0-pow(r,2.5),0.56):0.0;
+  float R=uBall.z*(1.0+(0.05*gn2(a*1.3+sd)+0.035*(1.0-0.7*j)*gn2(a*3.6+sd*3.1))*(0.4+k)+j*(0.17*gn2(a*0.8+sd*1.7)+0.12*gn2(a*2.1+sd*5.3))); float r=length(p)/R;
+  float dome=r<1.0?pow(1.0-pow(r,mix(2.5,2.1,j)),mix(0.56,0.60,j)):0.0;
   float rough=k*uBall.w*(0.085*fbm2(p*1.15+sd*7.0,3)+0.05*(0.5-abs(gn2(p*vec2(0.7,1.9)+sd*2.0))));
+  if(j>0.0){ vec2 q=p/R; for(int i=0;i<4;i++){ float t=sd*2.7+float(i)*1.9+1.3*sin(sd*9.1+float(i)*4.7),c=0.05+0.45*fract(sd*3.71+float(i)*0.618),m=0.35+0.9*fract(sd*5.13+float(i)*0.377); float f=1.06-m*max(0.0,dot(q,vec2(cos(t),sin(t)))-c)*1.25; float e=clamp(0.5+0.5*(f-dome)/0.10,0.0,1.0); dome=mix(dome,mix(f,dome,e)-0.10*e*(1.0-e),j*step(0.001,dome)); } // where it came away: slanting faces with soft edges
+    rough+=j*uBall.w*(0.16*fbm2(p*0.62+sd*3.0,2)+0.11*(0.45-abs(gn2(p*1.35+sd*4.0)))); }
   float h=max(0.0,uBall.w*dome+rough*smoothstep(0.0,0.35,dome));
   if(h>0.01){ if(oA.x<0.01){ oB=vec4(uBall2.y,uBall2.y,0.0,0.0); oC=vec4(0.0); oE=vec4(0.0,0.0,uBall2.z,0.0); } oA.x+=h; }
 }`;

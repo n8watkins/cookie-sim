@@ -105,7 +105,7 @@ export class Game {
   /** Keep the frame rate by drawing fewer pixels, never by skipping what the food is doing. */
   govern(dt) {
     if (this.opts.scale) return; const ms = dt * 1000; if (ms > 250) return; this.frameMs += (ms - this.frameMs) * 0.05; this._hold = (this._hold || 0) - dt; if (this._hold > 0 || GL.pendingPrograms()) return;
-    let k = this.scaleK; if (this.frameMs > 21) k = Math.max(0.5, k - (this.frameMs > 32 ? 0.12 : 0.06)); else if (this.frameMs < 17.2 && k < 1) k = Math.min(1, k + 0.04); else return; this._hold = this.frameMs > 21 ? 0.7 : 4; if (k !== this.scaleK) { this.scaleK = k; this.resize(); }
+    const lag = this.frameMs * this.fpsCap / 60; let k = this.scaleK; if (lag > 21) k = Math.max(0.5, k - (lag > 32 ? 0.12 : 0.06)); else if (lag < 17.2 && k < 1) k = Math.min(1, k + 0.04); else return; this._hold = lag > 21 ? 0.7 : 4; if (k !== this.scaleK) { this.scaleK = k; this.resize(); }
   }
   rand(salt = 0) { return rng((this.batch.seed ^ (salt * 2654435761)) >>> 0); }
 }

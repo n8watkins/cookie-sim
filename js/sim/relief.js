@@ -14,8 +14,15 @@ float hRaw(vec2 xz){ float k=lensK(xz); float a=k<1.0?textureLod(uH,(xz-uRegionR
 float hRaw(vec2 xz){ return textureLod(uH,(xz-uRegionR.xy)/uBoxS.xz+0.5,0.0).r; }
 #endif
 #ifdef CRAGS
+uniform vec3 uFrom; // cm. where this lump belongs in the noise, so that the one in the hand is the one on the tray
 uniform float uCrag; // cm. bends the height map sideways with height, which gives steep sides real overhangs and crumbs
-vec2 warp(vec3 p){ vec4 a=N3(p*0.115+0.13),b=N3(p*0.37+0.41); return ((a.rg-0.5)*1.5+(b.rg-0.5)*0.62)*uCrag; }
+#ifdef RAWCRAGS
+// raw sides lean and bulge; gone well before the dough is baked
+#define RAWBEND +1.9*smoothstep(0.12,0.29,uCrag)
+#else
+#define RAWBEND
+#endif
+vec2 warp(vec3 p){ p+=uFrom; vec4 a=N3(p*0.115+0.13),b=N3(p*0.37+0.41); return ((a.rg-0.5)*(1.5 RAWBEND)+(b.rg-0.5)*0.62)*uCrag; }
 float hAt3(vec3 p){ return hRaw(p.xz+warp(p)); }
 #else
 float hAt3(vec3 p){ return hRaw(p.xz); }
@@ -34,6 +41,9 @@ Food foodAt(vec2 xz,float cm){ Food f; vec2 u=(xz-uRegionR.xy)/uBoxS.xz+0.5; flo
   #endif
   return f; }
 #define BF(o) (N3((q+o)*1.25+0.53).r+0.5*N3((q+o)*0.42+0.21).g-0.5*smoothstep(0.30,0.10,N3((q+o)*0.55+0.7).b))
+#ifdef RAWCRAGS
+float torn(vec3 q){ vec4 a=N3(q*0.30+0.17),b=N3(q*0.83+0.61),c=N3(q*2.3+0.29); return 0.5+(0.5-abs(a.g-0.5)*2.2)*0.55*1.25+(0.35-abs(b.g-0.5)*2.0)*0.40+(c.r-0.5)*0.13-0.30*smoothstep(0.24,0.06,a.b)-0.10*smoothstep(0.22,0.08,b.b); }
+#endif
 #ifndef MAXS
 #define MAXS 72
 #endif
@@ -74,10 +84,20 @@ void surface(inout Surf s,in V v){
   float gk=(1.0-pr.b)*clamp(1.6-cm*70.0,0.0,1.0); if(gk>0.0){ vec3 q=vec3(lp.xz*5.2,0.37); vec2 e=vec2(0.012,0); float a0=N3(q).r; nm.xy+=gk*0.16*vec2(N3(q+e.xyy).r-a0,N3(q+e.yxy).r-a0)/e.x*0.05; }
   // a height map smears on steep walls, so the sides of the food are textured in three dimensions instead
   float side=smoothstep(1.1,2.8,length(n3.xy))*(1.0-pr.b); vec3 bump=vec3(0.0);
-  if(side>0.002){ vec3 q=lp; vec4 a0=N3(q*0.42+0.21),a1=N3(q*1.25+0.53),a2=N3(q*2.9+0.11); float pore=smoothstep(0.30,0.10,N3(q*0.55+0.7).b); float gr=(a0.g-0.5)*0.50+(a1.r-0.5)*0.55+(a2.r-0.5)*0.40; float low=smoothstep(0.55,0.05,lp.y);
+  #ifdef CRAGS
+  #define FROM +uFrom
+  #else
+  #define FROM
+  #endif
+  if(side>0.002){ vec3 q=lp FROM; vec4 a0=N3(q*0.42+0.21),a1=N3(q*1.25+0.53),a2=N3(q*2.9+0.11); float pore=smoothstep(0.30,0.10,N3(q*0.55+0.7).b); float gr=(a0.g-0.5)*0.50+(a1.r-0.5)*0.55+(a2.r-0.5)*0.40; float low=smoothstep(0.55,0.05,lp.y);
     float baked=pr.a; pore*=baked; vec3 col=mix(f.cc.rgb,f.c5.rgb,0.25)*(1.0+gr*0.75-pore*0.35)*mix(vec3(1.0),vec3(0.80,0.70,0.58),low*baked); c.rgb=mix(c.rgb,max(col,vec3(0.002)),side*0.92); c.a=mix(c.a,clamp(0.72+gr*0.2,0.3,1.0),side*(1.0-pr.g)*0.8); nm.xy=mix(nm.xy,n3.xy,side*0.85); nm.z=mix(nm.z,n3.z*(1.0-pore*0.4),side);
     vec2 e=vec2(0.02,0.0); float b0=N3(q*1.25+0.53).r+0.5*a0.g-pore*0.5;
     bump=-vec3(BF(e.xyy)-b0,BF(e.yxy)-b0,BF(e.yyx)-b0)/e.x*0.030*side; }
+  #ifdef RAWCRAGS
+  // raw dough is torn, not poured: crests where it parted, damp pits between them, sugar standing proud. Gone once it has been warm.
+  float rw=(1.0-pr.a)*(1.0-pr.b); if(rw>0.01){ vec3 q=lp FROM; vec2 e=vec2(0.016,0.0); float t0=torn(q); bump-=vec3(torn(q+e.xyy)-t0,torn(q+e.yxy)-t0,torn(q+e.yyx)-t0)/e.x*mix(0.030,0.075,side)*rw; vec4 g1=N3(q*1.25+0.53),g2=N3(q*2.9+0.11),g3=N3(q*0.23+0.7); float dip=smoothstep(0.62,0.20,t0); c.rgb*=mix(1.0,0.80,dip*rw); c.rgb*=1.0+rw*((g1.r-0.5)*0.20+(g2.r-0.5)*0.22+(g3.r-0.5)*0.40); c.rgb*=mix(vec3(1.0),vec3(1.04,0.95,0.86),rw*smoothstep(0.40,0.62,g3.g)*0.6);
+    float grit=smoothstep(0.17,0.09,N3(q*1.7+0.37).b)*rw; c.a=mix(c.a,0.30,grit*0.8); c.rgb=mix(c.rgb,c.rgb*1.25,grit); nm.z*=1.0-0.35*dip*rw; }
+  #endif
   mat3 M=mat3(uModel); vec3 Nl=normalize(vec3(-nm.x,1.0,-nm.y))+bump;
   #ifdef CRAGS
   { vec2 e=vec2(max(0.018,cm),0.0); vec3 G=vec3(hAt3(lp+e.xyy)-hAt3(lp-e.xyy),hAt3(lp+e.yxy)-hAt3(lp-e.yxy)-2.0*e.x,hAt3(lp+e.yyx)-hAt3(lp-e.yyx)); Nl=normalize(mix(Nl,-normalize(G)+bump,smoothstep(0.5,1.6,length(n3.xy)))); }

@@ -17,7 +17,7 @@ export function newBatch(seed = (Math.random() * 1e9) | 0) {
     folds: 0, under: 1, over: 0,   // white left in the dough 1..0, then toughness 0..1
     day: 0,             // daylight spent, 0 afternoon .. 1 blue dusk
     chill: 0,           // what that did to the dough
-    lumps: [],          // {x, z, mass, seed, axis, squash, pieces:[[index into pieces, x, z, z01, rot], ...]}
+    lumps: [],          // {x, z, mass, seed, axis, squash, flat?, rough?, pieces:[[index into pieces, x, z, z01, rot], ...]}
     left: 0,            // grams still in the bowl
     pulled: 0,          // oven seconds at the moment the door came down for good
     quietFor: 0,        // real seconds of quiet the player had listened to by then
@@ -32,9 +32,9 @@ export function doughOf(b) { return { chill: b.chill, gluten: b.over, under: b.u
 
 // ------------------------------------------------------------------ chocolate
 export const SLAB = { w: 9.6, d: 8.0, thick: 0.85 }; // cm
-/** Turn cut outlines (convex polygons in cm) into pieces. Crumbs too small to be a piece become dust. */
+/** Turn cut outlines (convex polygons in cm) into pieces. Crumbs too small to be a piece become dust. at: where in the slab its middle was. An outline can bring fields it already has (outline.own: thick, seed, ...). */
 export function piecesOf(polys, seed, thick = SLAB.thick) {
-  const R = rng(seed ^ 0x51ab); let dust = 0, all = 0; const out = []; for (const P of polys) { const a = polyArea(P); all += a; if (a < 0.045) { dust += a; continue; } const q = planesOf(P); out.push({ planes: q.planes, size: q.size, thick: Math.min(thick, 0.35 + q.size * 0.9) * R.range(0.92, 1.0), seed: R(), area: a }); }
+  const R = rng(seed ^ 0x51ab); let dust = 0, all = 0; const out = []; for (const P of polys) { const a = polyArea(P); all += a; if (a < 0.045) { dust += a; continue; } const q = planesOf(P); out.push({ planes: q.planes, size: q.size, thick: Math.min(thick, 0.35 + q.size * 0.9) * R.range(0.92, 1.0), seed: R(), area: a, at: q.centre, ...P.own }); }
   out.sort((a, b) => b.area - a.area); if (out.length > 130) { for (const p of out.splice(130)) dust += p.area; } if (out[0]) out[0].lead = true; return { pieces: out, dust: all ? dust / all : 0 };
 }
 /** A slab cut the way most people cut it, with one piece nobody wanted to cut. */

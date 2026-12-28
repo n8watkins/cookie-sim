@@ -25,7 +25,7 @@ const SKIN = `
 #include <noise>
 #include <noisetex2>
 #include <doughcolour>
-uniform sampler2D uS,uB,uC,uE,uM,uChunk,uDist; uniform vec2 uSize,uSimPx; uniform vec4 uRegion,uChunkR; uniform float uBang,uCool,uFlat; uniform vec4 uSkin,uSkin2; // tint, gloss, crag, seed | under-mixed, over-mixed, dust, texel cm
+uniform sampler2D uS,uB,uC,uE,uM,uChunk,uDist; uniform vec2 uSize,uSimPx; uniform vec4 uRegion,uChunkR; uniform float uBang,uCool,uFlat,uDamp; uniform vec4 uSkin,uSkin2; // tint, gloss, crag, seed | under-mixed, over-mixed, dust, texel cm
 layout(location=0) out vec4 oH; layout(location=1) out vec4 oC; layout(location=2) out vec4 oP;
 #define S01(x) clamp(x,0.0,1.0)
 #define SS(a,b,x) smoothstep(a,b,x)
@@ -48,10 +48,11 @@ void main(){
   float thick=SS(0.10,0.55,H);
   // ------------------------------------------------ raw dough: torn, craggy, grainy with sugar
   float cr1=0.5-abs(gn2(pm*vec2(1.5,1.9)+4.0)*1.3), cr2=0.5-abs(gn2(pm*3.7+14.0)*1.2); float lumps=fbm2(pm*1.35,3)*0.20+(cr1*0.16+cr2*0.07)*crag; float gr0=(N3(vec3(pm*0.62,0.3)).g-0.5)*0.05+(N3(vec3(pm*1.9,0.7)).r-0.5)*0.030;
-  float hd=H+raw*(lumps*SS(0.05,0.9,H)+gr0*SS(0.03,0.3,H)); float hs=H;
+  float side=SS(0.7,2.4,slp); float hd=H+raw*(lumps*SS(0.05,0.9,H)*(1.0-0.72*side)+gr0*SS(0.03,0.3,H)*(1.0-0.45*side)); /* on a steep side a bump in height is a long groove in the picture, so the sides stay plainer */ float hs=H;
   // ------------------------------------------------ once it has melted, a soft unevenness that travels with it
   float soft=fbm2(pl*0.80+7.0,3)*0.17+gn2(pf*2.0+1.0)*0.045; hd+=everHot*soft*SS(0.10,0.8,H)*(0.55+0.45*set)*(0.75+0.35*crag);
   vec4 ch=textureLod(uChunk,(p-uChunkR.xy)/uChunkR.zw+0.5,0.0); float zt=-ch.y, mT=max(-ch.z,SS(0.02,0.25,sk)); float sdc=ch.x+gn2(w*3.3+2.0)*0.050*everHot+gn2(w*9.0)*0.014*everHot-0.05*mT; float over=zt-hd+gn2(w*2.7+40.0)*0.10; over+=0.42*SS(0.55,1.7,slp)*(1.0-set); float vis=SS(-0.15,0.06,over)*step(ch.x,0.41)*mix(1.0,SS(0.12,0.46,d2e+0.10*gn2(w*2.9)),everHot); float buried=(1.0-vis)*SS(-0.65,-0.05,zt-hd)*step(ch.x,0.41); vis*=SS(0.45,0.90,mT); // until it melts, chocolate is drawn as solid shards (see world/food.js)
+  hd+=raw*0.13*exp(-pow((ch.x-0.05)/0.11,2.0))*SS(-0.55,0.0,zt-hd)*(0.5+gn2(w*2.6+9.0)); // raw dough shoulders up against the pieces that stand in it
   hd+=SS(0.34,-0.15,ch.x)*buried*0.13*everHot; // hidden pieces hold the skin up in a dome
   // ------------------------------------------------ cracks. arcs round the rim, arcs round the domes, short splits between
   float crust=SS(0.45,0.80,sk); float e=max(0.0,c.z)*1.12*(0.55+0.95*S01(fbm2(pl*0.50+31.0,2)+0.5)); vec2 wp=vec2(fbm2(pl*0.85+3.0,3),fbm2(pl*0.85+21.0,3))*0.62+vec2(gn2(pf*3.9),gn2(pf*3.9+9.0))*0.085+vec2(gn2(pf*11.0),gn2(pf*11.0+5.0))*0.022;
@@ -85,7 +86,7 @@ void main(){
   vec3 cAlb=mix(vec3(0.066,0.030,0.0170),vec3(0.042,0.0170,0.0092),mT)*(0.86+0.40*N3(vec3(w*0.7,0.4)).r); float hot=SS(31.0,40.0,Ts); float cR=mix(0.42,mix(0.33,0.12,hot),mT)+(N3(vec3(w*1.9,0.6)).g-0.5)*0.08*(1.0-0.6*hot)+(N3(vec3(w*0.4,0.1)).r-0.5)*0.14*(1.0-hot); float crumb=dots2(w*6.0+5.0,0.07*mT,0.12,0.42).x; hh+=crumb*0.05*cmask; cAlb=mix(cAlb,alb,S01(crumb*4.0)); cR=mix(cR,0.8,S01(crumb*4.0));
   alb=mix(alb,cAlb,cmask); rough=mix(rough,cR,cmask); oH=vec4(hh,0,0,1); oC=vec4(max(alb,vec3(0.002)),clamp(rough,0.05,1.0));
   float sss=mix(0.66,0.42,set); sss=mix(sss,0.62,crk); sss*=1.0-0.80*S01(bn*0.75); sss=mix(sss,0.03,cmask);
-  float coat=wet*(1.0-cmask); coat=max(coat,crk*0.55*(1.0-uCool)); coat=max(coat,S01(0.22*set*SS(0.8,0.0,d2e)*(1.0-0.7*uCool))*(1.0-cmask)); oP=vec4(sss,coat,cmask,everHot); }`;
+  rough-=raw*uDamp*0.14*(1.0-cmask); float coat=max(wet,raw*uDamp*SS(0.35,0.75,N3(vec3(pm*0.30,0.6)).r+0.6*relief))*(1.0-cmask); coat=max(coat,crk*0.55*(1.0-uCool)); coat=max(coat,S01(0.22*set*SS(0.8,0.0,d2e)*(1.0-0.7*uCool))*(1.0-cmask)); oP=vec4(sss,coat,cmask,everHot); }`;
 
 const NRM_FS = `
 #include <hash>
@@ -121,7 +122,7 @@ export class DoughSkin {
   /** region: [cx, cz, w, d] in tray cm */
   paint(maps, region = [0, 0, TRAY_W, TRAY_D]) {
     const s = this.sim, k = this.look; let ck = s.chunkMap, cr = [0, 0, TRAY_W, TRAY_D]; if (maps.K) { s.drawChunks(region, maps.fk); ck = maps.K; cr = region; }
-    pass(this.p, maps.f, { uS: s.S, uB: s.B, uC: s.C, uE: s.E, uM: s.M, uChunk: ck, uChunkR: cr, uDist: this.dist, uSize: [TRAY_W, TRAY_D], uSimPx: [1 / s.simW, 1 / s.simH], uRegion: region, uBang: this.bang, uCool: this.cool, uSkin: [k.tint, k.gloss, k.crag, k.seed], uSkin2: [k.under, k.over, k.dust, region[2] / maps.w], uLump: s.lumpTab });
+    pass(this.p, maps.f, { uS: s.S, uB: s.B, uC: s.C, uE: s.E, uM: s.M, uChunk: ck, uChunkR: cr, uDist: this.dist, uSize: [TRAY_W, TRAY_D], uSimPx: [1 / s.simW, 1 / s.simH], uRegion: region, uBang: this.bang, uCool: this.cool, uDamp: k.damp || 0, uSkin: [k.tint, k.gloss, k.crag, k.seed], uSkin2: [k.under, k.over, k.dust, region[2] / maps.w], uLump: s.lumpTab });
     maps.region = region; maps.finish(region[2], region[3]);
   }
 }
