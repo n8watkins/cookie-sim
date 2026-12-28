@@ -117,10 +117,11 @@ void vertex(inout vec3 p,inout vec3 n){ ride(p,n); p.xz=vec2(uCen.z*p.x-uCen.w*p
   for(int i=0;i<4;i++){ vec3 m=vM; m.y-=uTip.z*h.x*h.x; float w=uTip.y*smoothstep(uTip.x+0.10,uTip.x-1.30,q.z)*exp(-0.55*max(q.x*uCut.w,0.0)); A=mat4(1.0)*(1.0-w)+uShare*w; h=(inverse(A)*vec4(m,1.0)).xyz; q=(uShare*vec4(h,1.0)).xyz; } p=h; n=normalize(transpose(mat3(A))*n); }`;
 const HELD = STUCK.replace('void surface(', 'void stuck(') + `
 uniform sampler2D uPath; uniform vec4 uCut,uTip,uBite; uniform float uGone; in vec3 vM;
-void surface(inout Surf s,in V v){ float k=uCut.w,ot=uTip.y>0.0?smoothstep(uTip.x-0.05,uTip.x+0.55,vM.z)*uTip.w:1.0; if(k*(vM.x-textureLod(uPath,vec2(vM.z/uCut.x*0.5+0.5,(vM.y-uCut.y)/(uCut.z-uCut.y)),0.0).r)<0.045*ot) discard;
+void surface(inout Surf s,in V v){ float k=uCut.w,ot=uTip.y>0.0?smoothstep(uTip.x-0.05,uTip.x+0.55,vM.z)*uTip.w:1.0; if(k*(vM.x-textureLod(uPath,vec2(vM.z/uCut.x*0.5+0.5,(vM.y-uCut.y)/(uCut.z-uCut.y)),0.0).r)<0.045*ot*smoothstep(0.06,-0.04,v.uv.x)) discard; // under the dough it stays behind the painted face
   if(uGone>0.0&&length(vM.xz-uBite.xy-vec2(0.0,1.0)*(1.0-uGone)*uBite.z*1.25)<uBite.z+0.03) discard;
   #ifndef PASS_SHADOW
-  if(v.front){ stuck(s,v); return; } vec4 a=N3(vM*0.9+0.45),b=N3(vM*2.6+0.25); s.albedo=vec3(0.066,0.030,0.0175)*(0.75+0.5*a.r); s.rough=0.52+0.22*(b.g-0.5); s.spec=0.45; s.sss=vec3(0.06,0.03,0.02); s.N=normalize(mat3(uModel)*(vec3(-k,0.0,0.0)+0.55*vec3(0.0,a.g-0.5+0.6*(b.r-0.5),a.r-0.5+0.6*(b.g-0.5)))); s.Nd=normalize(mat3(uModel)*vec3(-k,0.0,0.0));
+  if(v.front){ stuck(s,v); s.rough=max(s.rough,mix(0.52,0.2,uMelt)); s.spec*=0.6; return; } // so near the lens a flat face must not flash like glass
+  vec4 a=N3(vM*0.9+0.45),b=N3(vM*2.6+0.25); s.albedo=vec3(0.066,0.030,0.0175)*(0.75+0.5*a.r); s.rough=0.52+0.22*(b.g-0.5); s.spec=0.45; s.sss=vec3(0.06,0.03,0.02); s.N=normalize(mat3(uModel)*(vec3(-k,0.0,0.0)+0.55*vec3(0.0,a.g-0.5+0.6*(b.r-0.5),a.r-0.5+0.6*(b.g-0.5)))); s.Nd=normalize(mat3(uModel)*vec3(-k,0.0,0.0));
   #endif
 }`;
 
