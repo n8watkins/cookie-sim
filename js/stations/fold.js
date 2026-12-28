@@ -123,7 +123,12 @@ void vertex(inout vec3 p,inout vec3 n){ float q=mix(uFlow.y,uFlow.x,p.y),a=p.x,e
   /** How the bowl sees a direction in the world. */
   toBowl(dx, dz) { const c = Math.cos(this.g.bowl.yaw), s = Math.sin(this.g.bowl.yaw); return [dx * c - dz * s, dx * s + dz * c]; }
   release() { const s = this.sp; this.fly2 = 0; if (this.op) { this.phase = 'lift'; this.liftT = 0; } else if (this.phase !== 'back') { this.phase = 'back'; this.air = 0.3; } this.wrist = 0; }
-  endOp(rolled) { const w = this.g.bowl, o = this.op; if (!o) return; const q = clamp((o.L - 0.8) / 8.2) * (rolled ? 1 : 0.8); w.done(q); this.op = null; }
+  endOp(rolled) { const w = this.g.bowl, o = this.op; if (!o) return; const q = clamp((o.L - 0.8) / 8.2) * (rolled ? 1 : 0.8); w.done(q); this.op = null; for (const e of this.clods.list) if (e.l) e.to *= lerp(1, 0.55, q); }
+  /** Crumbs of flour that landed in the bowl belong to the dough from then on: they turn with it, ride on it, and every fold wets them through a little more, until the last ones are gone by about the fifth. */
+  flecks(dt) {
+    const w = this.g.bowl, L = this.clods.list; for (let i = L.length - 1; i >= 0; i--) { const e = L[i]; if (!e.rest) continue; if (!e.l) { if (Math.hypot(e.p[0] - C[0], e.p[2] - C[2]) > 9.8) continue; e.l = w.local(e.p); e.to = e.s; e.dy = w.yaw; }
+      e.s += (e.to - e.s) * damp(0.12, dt); if (e.s < 0.05) { this.clods.drop(e); continue; } const y = w.at(e.l[0], e.l[2]) + 0.03 * e.s, p = w.world(e.l[0], 0, e.l[2]); if (w.yaw !== e.dy) { e.q = quat.mul(quat.axis([0, 1, 0], w.yaw - e.dy), e.q); e.dy = w.yaw; } e.p = [p[0], y, p[2]]; this.clods.dirty = true; }
+  }
   fold(dt) {
     const g = this.g, w = g.bowl, s = this.sp, f = g.finger; const st = w.stiff; let speed = 0;
     if (this.hold === 'spoon') {
@@ -139,12 +144,12 @@ void vertex(inout vec3 p,inout vec3 n){ float q=mix(uFlow.y,uFlow.x,p.y),a=p.x,e
     // the bowl turns a notch by itself, and the dough with it
     const dy = this.yawTo - this.yaw; if (Math.abs(dy) > 1e-4) { this.yaw += Math.sign(dy) * Math.min(Math.abs(dy), Math.max(0.12, Math.abs(dy) * 9) * dt * (this.turnFast ? 3 : 1)); if (!this.notched && Math.abs(this.yawTo - this.yaw) < 0.10) { this.notched = true; g.audio.bowl.notch(0.6); } w.place(C, this.yaw); }
     this.foldT += dt; if ((w.folded >= 3.5 || this.foldT > 40) && !this.ready) { this.ready = true; } if (this.ready && !this.wasReady && !f.down && this.phase === 'wait') { this.wasReady = true; g.cam.to({ ...CLOSE, at: [C[0] - 1.6, 3.7, C[2] - 0.1], w: 25, h: 15.6, yaw: 0.33 }, 2.6); g.tell('It is dough now. Fold as long as you like; the tray waits on the left.'); }
-    this.poseSpoon(dt);
+    this.flecks(dt); this.poseSpoon(dt);
   }
   /** One small step of the spoon along e (world), h cm. */
   stroke(e, h) {
     const w = this.g.bowl, s = this.sp, l = this.toBowl(s.p[0], s.p[1]), d = this.toBowl(e[0], e[1]); this.dirW = this.dirW ? [lerp(this.dirW[0], e[0], 0.12), lerp(this.dirW[1], e[1], 0.12)] : e.slice(); let o = this.op; if (o) { const al = (l[0] - o.x) * o.dx + (l[1] - o.z) * o.dz, off = Math.abs(-(l[0] - o.x) * o.dz + (l[1] - o.z) * o.dx); if (d[0] * o.dx + d[1] * o.dz < 0.35 || off > 2.6) { if (o.L > 1.2) { this.endOp(false); o = null; } else { w.ops.pop(); w.op = null; this.op = o = null; } } else o.L = Math.max(o.L, al); }
-    if (!o) { this.op = o = w.pull(l[0] - d[0] * h, l[1] - d[1] * h, d[0], d[1]); this.n0 = w.folded; } w.plough(l[0], l[1], h, smooth(0.6, 0, s.up) * lerp(0.25, 1, smooth(6.6, 2.8, l[0] * o.dx + l[1] * o.dz))); w.count(clamp((o.L - 0.8) / 8.2) * 0.75);
+    if (!o) { this.op = o = w.pull(l[0] - d[0] * h, l[1] - d[1] * h, d[0], d[1]); this.n0 = w.folded; } if (s.up < 0.6) for (const e of this.clods.list) if (e.l) { const d = Math.hypot(e.l[0] - l[0], e.l[2] - l[1]); if (d < 2.8) e.to -= h * 0.30 * (1.2 - d / 2.8); } w.plough(l[0], l[1], h, smooth(0.6, 0, s.up) * lerp(0.25, 1, smooth(6.6, 2.8, l[0] * o.dx + l[1] * o.dz))); w.count(clamp((o.L - 0.8) / 8.2) * 0.75);
   }
   poseSpoon(dt) {
     const g = this.g, w = g.bowl, s = this.sp, r = Math.hypot(s.p[0], s.p[1]), lb = this.toBowl(s.p[0], s.p[1]), floor = BOWL_IN.floor + (BOWL_IN.h - BOWL_IN.floor) * Math.pow(clamp((r - 2.5) / 7.9), 2.4), top = w.at(lb[0], lb[1]); const y0 = floor + 2.3, y1 = Math.max(top, 3.2) + 4.6, y = lerp(y0, y1, smooth(0, 1, s.up)); s.y = lerp(s.y, y, damp(0.018, dt || 0.016));
