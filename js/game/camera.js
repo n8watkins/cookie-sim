@@ -5,12 +5,13 @@ import { v3, clamp, lerp, Spring, noise1, smooth } from '../core/mathx.js';
 /**
  * A shot: { at:[x,y,z] look here, yaw, pitch (radians; pitch > 0 looks down), dist (cm), w, h (cm that must fit at `at`),
  *           focus:[x,y,z]? what is sharp (default: at), ap: aperture (cm of blur-disc size; 0 = everything sharp), ex: exposure, rise: 0..0.3 moves the subject up the frame,
- *           clamp:[minDist,maxDist]? }
+ *           tall: {...}? what is different on an upright phone, where a shot fitted by its width alone would spend half the picture on counter }
  */
 const KEYS = ['at', 'yaw', 'pitch', 'dist', 'w', 'h', 'focus', 'ap', 'ex', 'rise'];
 export class CameraRig {
   constructor(r) { this.r = r; this.s = {}; this.shot = null; this.sway = 1; this._still = 1; this.t = 0; this.shake = 0; this.offset = [0, 0, 0]; this.speed = 1; }
-  _full(q) { return { yaw: 0, pitch: 0.7, dist: 40, w: 24, h: 16, ap: 0.3, ex: 1, rise: 0.06, ...q, focus: q.focus || q.at }; }
+  get asp() { const r = this.r, c = r.canvas; return (r.ow || (c && c.clientWidth) || 16) / (r.oh || (c && c.clientHeight) || 9); }
+  _full(q) { if (q.tall) { q = this.asp < 0.8 ? { ...q, ...q.tall } : { ...q }; delete q.tall; } return { yaw: 0, pitch: 0.7, dist: 40, w: 24, h: 16, ap: 0.3, ex: 1, rise: 0.06, ...q, focus: q.focus || q.at }; }
   cut(shot) { const q = this.shot = this._full(shot); for (const k of KEYS) { this.s[k] = new Spring(k === 'dist' || k === 'w' || k === 'h' ? Math.log(q[k]) : q[k], 0.5); } this.r.cut && this.r.cut(); this.apply(); }
   /** Glide to a shot. time is roughly how long the move takes; the focus pull arrives first. */
   to(shot, time = 1.5) {

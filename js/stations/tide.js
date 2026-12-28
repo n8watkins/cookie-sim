@@ -12,11 +12,11 @@ import { Wet, stuffOf } from '../sim/wet.js';
 
 const RIM = { r: 10.74, y: 9.27 }, W = (x, y, z) => [BOWL[0] + x, y, BOWL[2] + z], FULL = 82, YOLK = 1.62, SPOT = [0.7, 1.3]; // SPOT: where the egg lands, bowl cm
 const SHOT = {
-  pour: { at: W(1.2, 4.6, 0.2), yaw: 0.02, pitch: 0.86, dist: 44, w: 21, h: 15.5, focus: W(0.6, 4.2, 2.6), ap: 0.30, ex: 0.58, rise: 0.02 },
-  egg: { at: W(5.6, 6.9, 0.4), yaw: -0.16, pitch: 0.66, dist: 40, w: 20, h: 14, focus: W(7.6, 9.4, 1.0), ap: 0.34, ex: 0.58, rise: 0.0 },
-  land: { at: W(1.4, 4.6, 0.8), yaw: 0.10, pitch: 0.80, dist: 36, w: 15, h: 10.5, focus: W(SPOT[0], 4.6, SPOT[1] + 1.2), ap: 0.34, ex: 0.58, rise: 0.0 },
-  whisk: { at: W(0.4, 3.4, 0.7), yaw: 0.0, pitch: 0.90, dist: 42, w: 19.5, h: 13.6, focus: W(0, 3.3, 0.6), ap: 0.26, ex: 0.58, rise: 0.02 },
-  next: { at: W(4.6, 3.4, 0.7), yaw: 0.0, pitch: 0.90, dist: 46, w: 31, h: 17, focus: W(0, 3.3, 0.6), ap: 0.26, ex: 0.58, rise: 0.02 },
+  pour: { at: W(1.2, 4.6, 0.2), yaw: 0.02, pitch: 0.86, dist: 44, w: 21, h: 15.5, focus: W(0.6, 4.2, 2.6), ap: 0.30, ex: 0.58, rise: 0.02, tall: { w: 15, pitch: 1.05, rise: -0.07 } },
+  egg: { at: W(5.6, 6.9, 0.4), yaw: -0.16, pitch: 0.66, dist: 40, w: 20, h: 14, focus: W(7.6, 9.4, 1.0), ap: 0.34, ex: 0.58, rise: 0.0, tall: { w: 18, pitch: 0.98, rise: -0.06 } },
+  land: { at: W(1.4, 4.6, 0.8), yaw: 0.10, pitch: 0.80, dist: 36, w: 15, h: 10.5, focus: W(SPOT[0], 4.6, SPOT[1] + 1.2), ap: 0.34, ex: 0.58, rise: 0.0, tall: { w: 14, pitch: 1.0, rise: -0.05 } },
+  whisk: { at: W(0.4, 3.4, 0.7), yaw: 0.0, pitch: 0.90, dist: 42, w: 19.5, h: 13.6, focus: W(0, 3.3, 0.6), ap: 0.26, ex: 0.58, rise: 0.02, tall: { w: 15.5, pitch: 1.1, rise: -0.06 } },
+  next: { at: W(4.6, 3.4, 0.7), yaw: 0.0, pitch: 0.90, dist: 46, w: 31, h: 17, focus: W(0, 3.3, 0.6), ap: 0.26, ex: 0.58, rise: 0.02, tall: { w: 24, pitch: 1.02, rise: -0.03 } },
 };
 
 // ------------------------------------------------------------------ surfaces
