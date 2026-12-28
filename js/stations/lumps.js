@@ -115,7 +115,7 @@ export class Lumps extends Station {
   // ---------------------------------------------------------------- coming and going
   enter(from) {
     const g = this.g, b = this.batch; this.look(); g.audio.room.at('tray'); g.lamp({ color: [0, 0, 0] }); g.food.place(TRAY); g.food.visible(true); g.bowl.visible(true); if (!g.bowl.full.visible) { b.left = b.left || 340; g.bowl.dough(b); } this.dress();
-    g.cam.to({ at: [-46.6, 1, -5.8], yaw: 0.03, pitch: 0.95, dist: 72, w: 47, h: 47, focus: [-48, 2, -17], ap: 0.12, ex: 0.88, rise: 0, tall: { at: [-47, 1, -10], pitch: 1.25, dist: 64, w: 35, h: 60 } }, 1.5);
+    g.cam.to({ at: [-46.6, 1, -5.8], yaw: 0.03, pitch: 0.95, dist: 72, w: 47, h: 47, focus: [-48, 2, -17], ap: 0.12, ex: 0.92, rise: 0, tall: { at: [-47, 1, -10], pitch: 1.25, dist: 64, w: 35, h: 60 } }, 1.5);
     g.setDay(b.day, { center: [-46, 2, -9], extent: 31 }); g.r.lights[0].color = soft(g.r.lights[0].color, 1); g.relight([-46, 14, -8]); const to = BOWL_NEAR, d = v3.dist(g.bowl.pos, to); this.near = d < 0.5; this.sweep = this.near ? 1 : 0; this.from0 = g.bowl.pos.slice(); this.ready = b.lumps.length > 0;
   }
   dress() { const f = this.g.food; if (this.paper.list.length !== f.lumps.length && !this.paper.list.length) for (const l of f.lumps) this.paper.land(l, 0, 30); }
