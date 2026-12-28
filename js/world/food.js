@@ -20,8 +20,9 @@ export const TICK = 0.5;          // oven seconds per physics tick
 /** Chocolate that has been through dough: a smear on the faces, and a rag of dough climbing up from where it goes in (uv.x: height above the dough, uv.y: above the middle of the piece, cm; the top half stays chocolate however deep it sits). */
 const STUCK = CHOCOLATE.replace('void surface(', 'void choc(') + `
 #include <doughcolour>
-uniform float uTint;
-void surface(inout Surf s,in V v){ choc(s,v); if(uMelt>0.98) return; s.N=normalize(mix(v.N,s.N,mix(0.42,1.0,uMelt))); vec3 q=v.O+v.aux.z*7.3; vec4 a=N3(q*0.36+0.2),b=N3(q*1.1+0.5),c=N3(q*3.1+0.1); float n=(a.r-0.5)*0.55+(b.g-0.5)*0.24+(c.r-0.5)*0.05; float k=smoothstep(0.05,-0.08,v.uv.x-n*0.75)*smoothstep(0.16,-0.10,v.uv.y-n*0.8); k=max(k,smoothstep(0.15,0.36,n)*0.55); k*=1.0-uMelt; if(k<=0.0) return;
+uniform float uTint,uOven;
+void surface(inout Surf s,in V v){ choc(s,v); vec3 q=v.O+v.aux.z*7.3; vec4 a=N3(q*0.36+0.2),b=N3(q*1.1+0.5); if(uOven>0.0){ s.rough=max(s.rough,mix(0.52,0.24,uMelt)); s.spec*=mix(0.6,1.0,uMelt); s.N=normalize(s.N+(vec3(N3(q*0.13).g,N3(q.yzx*0.13+0.4).g,N3(q.zxy*0.13+0.7).g)-0.5)*1.3*uMelt); s.Nd=normalize(mix(s.N,v.N,0.5)); } /* a flat face must not mirror the element like a sheet of paper: dull at first, then soft and wavy */
+  if(uMelt>0.98) return; s.N=normalize(mix(v.N,s.N,mix(0.42,1.0,uMelt))); vec4 c=N3(q*3.1+0.1); float n=(a.r-0.5)*0.55+(b.g-0.5)*0.24+(c.r-0.5)*0.05; float k=smoothstep(0.05,-0.08,v.uv.x-n*0.75)*smoothstep(0.16,-0.10,v.uv.y-n*0.8); k=max(k,smoothstep(0.15,0.36,n)*0.55); k*=1.0-uMelt; if(k<=0.0) return;
   vec3 d=lab2lin(doughLab(0.0,uTint)-vec3(11.0-16.0*(c.r-0.5)-9.0*(b.r-0.5),0.0,-2.0)); s.albedo=mix(s.albedo,d,k); s.rough=mix(s.rough,0.62,k); s.sss=mix(s.sss,d*0.35,k); vec3 g=vec3(b.r-0.5,c.r-0.5,c.g-0.5); s.N=normalize(s.N+g*0.9*k); s.Nd=normalize(mix(s.Nd,v.N,0.5*k)); }`;
 /**
  * The solid shards sticking out of raw dough: one mesh, one transform per shard. They ride the dough down as it slumps, and as
@@ -30,7 +31,7 @@ void surface(inout Surf s,in V v){ choc(s,v); if(uMelt>0.98) return; s.N=normali
 class Shards {
   constructor(max) {
     this.max = max; this.xf = new Float32Array(max * 12); this.tex = tex2D(3, max, 'rgba32f', { filter: 'nearest' }); this.list = []; this.geo = new Geo();
-    this.mat = new Material('shards', STUCK, { vert: `uniform sampler2D uXf; void vertex(inout vec3 p,inout vec3 n){ int id=int(aAux.w+0.5); vec4 a=texelFetch(uXf,ivec2(0,id),0),q=texelFetch(uXf,ivec2(1,id),0),h=texelFetch(uXf,ivec2(2,id),0); p=qrot(q,p*a.w)+a.xyz; n=qrot(q,n); vUV=vec2(p.y-(h.x+h.y*dot(p.xz-a.xz,h.zw)),p.y-a.y); }`, defines: { KEEP_LOCAL: true }, noEnv: true, uniforms: { uMelt: 0, uTint: 0.6, uXf: this.tex } });
+    this.mat = new Material('shards', STUCK, { vert: `uniform sampler2D uXf; void vertex(inout vec3 p,inout vec3 n){ int id=int(aAux.w+0.5); vec4 a=texelFetch(uXf,ivec2(0,id),0),q=texelFetch(uXf,ivec2(1,id),0),h=texelFetch(uXf,ivec2(2,id),0); p=qrot(q,p*a.w)+a.xyz; n=qrot(q,n); vUV=vec2(p.y-(h.x+h.y*dot(p.xz-a.xz,h.zw)),p.y-a.y); }`, defines: { KEEP_LOCAL: true }, noEnv: true, uniforms: { uMelt: 0, uTint: 0.6, uOven: 0, uXf: this.tex } });
     this.item = new Item(this.geo.build(), this.mat, { name: 'shards' });
   }
   clear() { this.list = []; this.geo = new Geo(); this.item.mesh.count = 0; }
@@ -38,16 +39,16 @@ class Shards {
   add(b, x, z, lump) {
     const R = (k, s) => { const v = Math.sin((k + s * 57.3) * 127.1) * 43758.5453; return v - Math.floor(v); };
     for (const c of b.chunks) { if (this.list.length >= this.max) break; const id = this.list.length, r = Math.hypot(c.x, c.z), rr = Math.min(1, r / b.r), H = b.h * Math.pow(Math.max(0, 1 - Math.pow(rr, 2.5)), 0.56), k = c.seed || 0.5, lean = 0.62 + 0.55 * rr, flat = quat.axis([0, 1, 0], -c.rot);
-      this.list.push({ R: b.r, sink: (c.size || 0.5) * (0.10 + 0.14 * R(k, 5)) + Math.max(0, (b.rough ?? 1) - 1) * 0.11 * b.h, push: R(k, 6) < 0.72 && rr > 0.3 ? clamp(b.r * Math.pow(Math.max(0, 1 - Math.pow(clamp((c.z01 * H + 0.1) / b.h, 0, 1), 1.786)), 0.4) - 0.14 - 0.30 * (c.size || 0.5) - r, 0, 1.6) : 0, x, z, r, cx: r > 1e-4 ? c.x / r : 1, cz: r > 1e-4 ? c.z / r : 0, z01: c.z01, out: 0.10 + 0.16 * R(k, 3), thick: c.thick, H, q: quat.mul(quat.axis([Math.cos(k * 40), 0, Math.sin(k * 40)], lean * (R(k, 1) > 0.42 ? 0.35 + 1.1 * (R(k, 1) - 0.42) : -0.9 + 1.5 * R(k, 1)) * 1.45), flat), flat, lump, m: 0 }); this.geo.add(shardGeo(c, id)); }
+      this.list.push({ R: b.r, sink: (c.size || 0.5) * (0.10 + 0.14 * R(k, 5)) + Math.max(0, (b.rough ?? 1) - 1) * 0.11 * b.h, push: R(k, 6) < 0.72 && rr > 0.3 ? clamp(b.r * Math.pow(Math.max(0, 1 - Math.pow(clamp((c.z01 * H + 0.1) / b.h, 0, 1), 1.786)), 0.4) - 0.14 - 0.30 * (c.size || 0.5) - r, 0, 1.6) : 0, x, z, r, cx: r > 1e-4 ? c.x / r : 1, cz: r > 1e-4 ? c.z / r : 0, z01: c.z01, out: 0.10 + 0.16 * R(k, 3), thick: c.thick, H, q: quat.mul(quat.axis([Math.cos(k * 40), 0, Math.sin(k * 40)], lean * (R(k, 1) > 0.42 ? 0.35 + 1.1 * (R(k, 1) - 0.42) : -0.9 + 1.5 * R(k, 1)) * 1.45), flat), flat, lump, m: 0, w: 0 }); this.geo.add(shardGeo(c, id)); }
     const m = this.geo.build(); this.item.mesh.free(); this.item.mesh = m; this.write();
   }
   /** One tick. twins: lump number -> CookieTwin. Returns true while anything is still solid. */
   step(twins) {
-    let solid = false; for (const s of this.list) { if (s.m >= 1) continue; const t = twins[s.lump], i = clamp(Math.floor(s.r / t.dr), 0, t.N - 1); s.H = t.h[i] * (1 + t.g[i]); s.r += t.vc[i] / 1.35 * 1.5 * s.z01 * (2 - s.z01) * 0.95; s.m = Math.max(s.m, smooth(31, 37, lerp(t.T[i], t.Ts[i], 0.38 * s.z01))); if (s.m < 1) solid = true; }
+    let solid = false; for (const s of this.list) { if (s.m >= 1) continue; const t = twins[s.lump], i = clamp(Math.floor(s.r / t.dr), 0, t.N - 1); s.H = t.h[i] * (1 + t.g[i]); s.r += t.vc[i] / 1.35 * 1.5 * s.z01 * (2 - s.z01) * 0.95; const T = lerp(t.T[i], t.Ts[i], 0.38 * s.z01); s.m = Math.max(s.m, smooth(40, 52, T)); s.w = Math.max(s.w, smooth(31, 48, T)); /* it shines long before it lets go: handed over while the lump still stands, it would smear down the wall. Same numbers in sim/tray.js */ if (s.m < 1) solid = true; }
     this.write(); return solid;
   }
   write() {
-    let mx = 0; this.list.forEach((s, i) => { const k = smooth(0.1, 0.9, s.m), y0 = clamp(s.z01 * s.H + s.out, s.thick * 0.42, s.H - s.thick * (0.02 + s.out) * (s.push > 0 ? 0 : 1)), y1 = Math.max(Math.min(s.z01 * s.H + s.thick * 0.5, s.H + s.thick * 0.42), s.thick * 0.75) - s.thick * 0.5; const deep = (1 - k) * s.sink, r = s.r + (1 - k) * s.push - deep * 0.8 * Math.min(1, s.r / Math.max(s.R, 0.1)); this.xf.set([s.x + s.cx * r, lerp(y0, y1, k) - deep * 0.75, s.z + s.cz * r, s.m >= 1 ? 0 : 1 - 0.08 * k, ...quat.slerp(s.q, s.flat, k), s.H - s.push * 2.2, -s.H * 0.9 * Math.pow(Math.min(1, s.r / Math.max(s.R, 0.1)), 1.5) / Math.max(s.R, 0.1) * 1.4, s.cx, s.cz], i * 12); if (s.m < 1) mx = Math.max(mx, s.m); });
+    let mx = 0; this.list.forEach((s, i) => { const k = smooth(0.1, 0.9, s.m), y0 = clamp(s.z01 * s.H + s.out, s.thick * 0.42, s.H - s.thick * (0.02 + s.out) * (s.push > 0 ? 0 : 1)), y1 = Math.max(Math.min(s.z01 * s.H + s.thick * 0.5, s.H + s.thick * 0.42), s.thick * 0.75) - s.thick * 0.5; const deep = (1 - k) * s.sink, r = s.r + (1 - k) * s.push - deep * 0.8 * Math.min(1, s.r / Math.max(s.R, 0.1)); this.xf.set([s.x + s.cx * r, lerp(y0, y1, k) - deep * 0.75, s.z + s.cz * r, s.m >= 1 ? 0 : 1 - 0.08 * k, ...quat.slerp(s.q, s.flat, k), s.H - s.push * 2.2, -s.H * 0.9 * Math.pow(Math.min(1, s.r / Math.max(s.R, 0.1)), 1.5) / Math.max(s.R, 0.1) * 1.4, s.cx, s.cz], i * 12); if (s.m < 1) mx = Math.max(mx, s.w); });
     gl.bindTexture(gl.TEXTURE_2D, this.tex.id); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 3, this.max, gl.RGBA, gl.FLOAT, this.xf); gl.bindTexture(gl.TEXTURE_2D, null); this.mat.uniforms.uMelt = mx;
   }
 }
@@ -63,7 +64,7 @@ export class Food {
   /** A clean sheet of paper. */
   reset(batch) {
     this.batch = batch; const d = this.dough = doughOf(batch); this.f = factors(d); this.sim.reset(d, batch.seed % 9973); this.shards.clear(); this.letGo(); this.lumps = []; this.log = []; this.time = 0; this.acc = 0; this.maxH = 0.5; this.lensR = [0, 0, 14, 10.5]; this.cpu = null; this._molten = false; this.pops.fill(0); this.skin.bang = 0; this.skin.cool = 0; this.relook(); this.dirtyFine = this.dirtyWide = this.dirtyDist = true;
-    this.place(TRAY); this.rate = 0; this.oven.inside = false; this.oven.lit = true; this.oven.air = this.oven.tray = 22; this.oven.door = 0; this.mat.uniforms.uTremble = 0;
+    this.place(TRAY); this.rate = 0; this.oven.inside = false; this.oven.lit = true; this.oven.air = this.oven.tray = 22; this.oven.door = 0; this.shards.mat.uniforms.uOven = 0; this.mat.uniforms.uTremble = 0;
   }
   /** Call when a choice that changes the dough's looks or behaviour has been made (after folding, after the afternoon). */
   relook() { const b = this.batch, d = this.dough = doughOf(b); this.f = factors(d); this.sim.dough = { ...this.sim.dough, ...d }; this.sim.f = this.f; Object.assign(this.skin.look, { tint: clamp(b.butter.brown, 0, 1.6), gloss: b.gloss, crag: lerp(1, 0.25, b.over), under: b.under, over: b.over, dust: b.dust, damp: 1 - b.chill, seed: (b.seed % 97) * 0.13 }); this.shards.mat.uniforms.uTint = clamp(b.butter.brown, 0, 1.6); for (const l of this.lumps) l.twin.f = this.f; this.dirtyFine = this.dirtyWide = true; }
@@ -109,7 +110,7 @@ export class Food {
   lens(x, z, w = 14) { const L = this.lensR; if (Math.abs(L[0] - x) > w * 0.07 || Math.abs(L[1] - z) > w * 0.07 || Math.abs(L[2] / w - 1) > 0.12) { this.lensR = [x, z, w, w * 0.75]; this.dirtyFine = true; } }
 
   /** Push the tray home into the hot oven, or take it out. Only says what the dough is standing in; place() moves the picture. */
-  putIn() { const o = this.oven; o.set = ovenFor(this.batch.fire); if (!this.log.length) o.cav = o.set; o.inside = true; }
+  putIn() { const o = this.oven; this.shards.mat.uniforms.uOven = 1; o.set = ovenFor(this.batch.fire); if (!this.log.length) o.cav = o.set; o.inside = true; }
   takeOut() { this.oven.inside = false; }
   /** Let `sec` oven seconds pass, in whole ticks. Heat or cooling follows putIn()/takeOut(). Returns how many ticks ran. */
   bake(sec, opts = {}) { this.acc += sec; let n = 0; while (this.acc >= TICK) { this.acc -= TICK; this.tick(TICK, opts); n++; } return n; }
