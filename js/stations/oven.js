@@ -210,7 +210,7 @@ export class Glass extends Station {
 const AIRB = 9;                                                       // cm above the stone when the lens clears
 const shotCarry = d => ({ at: [TRAY[0], 6.5, TRAY[2] + 1], yaw: 0, pitch: 0.50, dist: 74, w: 43, h: 31, focus: [TRAY[0], 8, TRAY[2] + 6], ap: 0.42, ex: d, rise: 0.0 });
 const COOL = 15, HOLDS = 72;                                            // oven seconds in a real one on the stone, and the core temperature under which a cookie carries itself
-const shotRest = (d, tall) => ({ at: [TRAY[0], 1.6, TRAY[2] + 0.5], yaw: 0, pitch: 0.60, dist: 62, w: tall ? 29 : 35, h: 24.5, focus: [TRAY[0], 1.6, TRAY[2] + 5.5], ap: 0.40, ex: d, rise: 0.02 });
+const shotRest = d => ({ at: [TRAY[0], 1.6, TRAY[2] + 0.5], yaw: 0, pitch: 0.60, dist: 62, w: 35, h: 24.5, focus: [TRAY[0], 1.6, TRAY[2] + 5.5], ap: 0.40, ex: d, rise: 0.02 });
 export class Down extends Station {
   build() {
     this.about = 'The tray, out of the oven and in your hands. Let go to set it on the stone. Rub to salt it. Press a cookie and pull up to take one.'; this.R = rng(41); this.handle = () => { const g = this.g, l = g.food.lumps.find(l => !l.gone); return this.state === 'air' || !l ? g.food.world(0, 1, 6) : g.food.world(l.x, 1, l.z); };
@@ -283,7 +283,7 @@ export class Down extends Station {
   }
   /** The cookie between your fingers. */
   _hold(dt) {
-    const g = this.g, F = g.food, A = g.audio, R = this.R; this.shiver = (this.shiver || 0) * Math.exp(-dt * 5); F.mat.uniforms.uTremble = this.shiver; if (this.zoom && !g.finger.down) { this.zoom = false; g.cam.to(shotRest(this.dex, g.w < g.h), 1.4); } if (this.press && this.mode === 'press') { this.shiver = Math.max(this.shiver, 0.15); }
+    const g = this.g, F = g.food, A = g.audio, R = this.R; this.shiver = (this.shiver || 0) * Math.exp(-dt * 5); F.mat.uniforms.uTremble = this.shiver; if (this.zoom && !g.finger.down) { this.zoom = false; g.cam.to(shotRest(this.dex), 1.4); } if (this.press && this.mode === 'press') { this.shiver = Math.max(this.shiver, 0.15); }
     if (this.pick < 0) { const l = F.lumps.find(l => !l.gone); if (this.state === 'rest' && this.landed > 0.5) F.lens(...this._focus()); return; } const l = F.lumps[this.pick], T = this.T = l.look.core, [mx] = limp(T), stiff = 1 - smooth(45, 75, T);
     if (this.falling) { // out of the fingers: it opens as it comes down, and lands on its face with a slap
       const f = this.falling, n = 4, q = dt / n; for (let i = 0; i < n; i++) { f.v -= 620 * q; this.lift = Math.max(0, this.lift + f.v * q); } this.px *= Math.exp(-dt * 20); this.sag += (-0.25 - this.sag) * damp(0.05, dt); this.held.pose(this.lift, [this.px * 0.6 + this.side * this.lift * 0.10, this.lift * 0.32], 1, this.sag, T); if (this.lift > 0) return;
