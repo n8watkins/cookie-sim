@@ -99,6 +99,9 @@ const KNOT = [[0, 13], [0.56, 48], [1.3, 120], [2.55, 345]];
 /** Grams after t seconds of pressing (travel down the screen counts as time). */
 export const heft = (t, left) => { let i = 0; while (i < KNOT.length - 2 && t > KNOT[i + 1][0]) i++; const [a, p] = KNOT[i], [b, q] = KNOT[i + 1], k = clamp((t - a) / (b - a), 0, 1), m = p * Math.pow(q / p, k); return m > left - 13 ? left : m; };
 
+/** The sun, softened while the lens is this near: at full strength it bleaches dough to lemon. k: 0 as it is .. 1 softened */
+const soft = (c, k) => [c[0] * lerp(1, 0.66, k), c[1] * lerp(1, 0.59, k), c[2] * lerp(1, 0.55, k)];
+
 export class Lumps extends Station {
   build() {
     const g = this.g; this.about = 'Shape the lumps. Press into the bowl, longer for a bigger one, draw it up until it tears, and let go over the tray.'; this.paper = new Paper(g); this.neck = new Neck(this); this.dig = new Dig(g); this.R = rng(41);
@@ -112,8 +115,8 @@ export class Lumps extends Station {
   // ---------------------------------------------------------------- coming and going
   enter(from) {
     const g = this.g, b = this.batch; this.look(); g.audio.room.at('tray'); g.lamp({ color: [0, 0, 0] }); g.food.place(TRAY); g.food.visible(true); g.bowl.visible(true); if (!g.bowl.full.visible) { b.left = b.left || 340; g.bowl.dough(b); } this.dress();
-    const tall = g.w < g.h; g.cam.to({ at: [-47.2, 1, -11.4], yaw: 0.03, pitch: tall ? 0.92 : 0.90, dist: tall ? 58 : 70, w: tall ? 39 : 47, h: 38.6, focus: [-48, 2, -17], ap: 0.12, ex: 0.88, rise: tall ? 0.02 : 0.015 }, 1.5);
-    g.setDay(b.day, { center: [-46, 2, -9], extent: 31 }); g.relight([-46, 14, -8]); const to = BOWL_NEAR, d = v3.dist(g.bowl.pos, to); this.near = d < 0.5; this.sweep = this.near ? 1 : 0; this.from0 = g.bowl.pos.slice(); this.ready = b.lumps.length > 0;
+    g.cam.to({ at: [-46.6, 1, -5.8], yaw: 0.03, pitch: 0.95, dist: 72, w: 47, h: 47, focus: [-48, 2, -17], ap: 0.12, ex: 0.88, rise: 0, tall: { at: [-47, 1, -10], pitch: 1.25, dist: 64, w: 35, h: 60 } }, 1.5);
+    g.setDay(b.day, { center: [-46, 2, -9], extent: 31 }); g.r.lights[0].color = soft(g.r.lights[0].color, 1); g.relight([-46, 14, -8]); const to = BOWL_NEAR, d = v3.dist(g.bowl.pos, to); this.near = d < 0.5; this.sweep = this.near ? 1 : 0; this.from0 = g.bowl.pos.slice(); this.ready = b.lumps.length > 0;
   }
   dress() { const f = this.g.food; if (this.paper.list.length !== f.lumps.length && !this.paper.list.length) for (const l of f.lumps) this.paper.land(l, 0, 30); }
   leave() { this.finish(); if (this.state !== 'none') this.cancel(); this.g.food.tray.paper.uniforms.uHover = [0, 0, 0, 0]; if (this.sweep < 1) { this.sweep = 1; this.g.bowl.place(BOWL_NEAR); } }
@@ -286,29 +289,35 @@ export const chillOf = day => clamp(Math.pow(day, 1.06), 0, 1);
 const EX = [[0, 0.76], [0.25, 0.90], [0.5, 1.10], [0.72, 1.62], [0.86, 2.6], [1, 4.4]];
 const exOf = t => { let i = 0; while (i < EX.length - 2 && t > EX[i + 1][0]) i++; return lerp(EX[i][1], EX[i + 1][1], clamp((t - EX[i][0]) / (EX[i + 1][0] - EX[i][0]), 0, 1)); };
 export class Day extends Station {
-  build() { this.beckon = false; this.about = 'The afternoon. Drag to let time go by; it will not go back. Touch the rim of the tray to take it to the oven.'; this.ready = true; this.handle = () => this.g.food.world(-6, 0, 9); this.v = 0; this.sweep = 1; }
+  build() { this.beckon = false; this.about = 'The afternoon. Drag to let time go by; it will not go back. Touch the rim of the tray to take it to the oven.'; this.ready = true; this.handle = () => this.g.food.world(-6, 0, 9); this.v = 0; this.sweep = 1; this.strain = new Spring(0, 3.2, 0.35); this.back = 0; }
   begin(b) { this.batch = b; this.ready = true; this.v = 0; this.mode = null; this.go = 0; this.sweep = 1; }
   enter() {
-    const g = this.g, b = this.batch; g.audio.room.at('tray'); g.lamp({ color: [0, 0, 0] }); g.food.place(TRAY); this.day = b.day; this.v = 0; this.want = 0; this.mode = null; this.out = 0; this.gone = false; this.shown = b.chill; const tall = g.w < g.h;
-    g.cam.to({ at: tall ? [-47, 1.2, -21.5] : [-47.5, 1.2, -18.8], yaw: tall ? 0.42 : 0.40, pitch: tall ? 0.56 : 0.49, dist: 62, w: tall ? 35 : 41, h: 21, focus: [-47, 1.8, -14.5], ap: 0.20, ex: exOf(this.day), rise: tall ? 0.02 : 0.03 }, 1.8); this.light(); this.lit = this.day; this.since = 0; g.relight([-46, 12, -14]); g.food.lens(0, 1, 26); this.from0 = g.bowl.pos.slice(); this.sweep = v3.dist(this.from0, BOWL) > 0.5 ? 0 : 1;
+    const g = this.g, b = this.batch; g.audio.room.at('tray'); g.lamp({ color: [0, 0, 0] }); g.food.place(TRAY); this.day = b.day; this.v = 0; this.want = 0; this.mode = null; this.out = 0; this.gone = false; this.shown = b.chill; this.hints = 0; this.nextHint = 4; this.back = 0; this.strain.x = this.strain.v = this.strain.target = 0;
+    g.cam.to({ at: [-47.5, 1.2, -18.8], yaw: 0.40, pitch: 0.49, dist: 62, w: 41, h: 21, focus: [-47, 1.8, -14.5], ap: 0.20, ex: exOf(this.day), rise: 0.03, tall: { at: [-48, 1.2, -17.5], yaw: 0.70, pitch: 0.88, w: 29, rise: -0.01 } }, 1.8); this.light(); this.lit = this.day; this.since = 0; g.relight([-46, 12, -14]); g.food.lens(0, 1, 26); this.from0 = g.bowl.pos.slice(); this.sweep = v3.dist(this.from0, BOWL) > 0.5 ? 0 : 1;
   }
   leave() { const g = this.g; if (this.sweep < 1) { this.sweep = 1; g.bowl.place(BOWL); } this.keep(true); Object.assign(g.r.points[1], off0); }
   settle(b) { super.settle(b); this.batch = b; this.g.bowl.place(BOWL); this.g.stations.lumps?.look?.(); }
-  light() { const g = this.g, d = this.day; g.setDay(d, { center: [-47, 2, -14], extent: 27 }); const s = g.cam.s.ex; if (s && this.at0) { s.x = s.target = exOf(d); s.v = 0; } if (g.cam.shot) g.cam.shot.ex = exOf(d); const k = smooth(0.30, 1, d) * (0.6 + 0.4 * this.batch.fire); g.r.points[1] = { pos: [-13, 10, -1], color: [36 * k, 12 * k, 3.2 * k], radius: 5 }; }
+  light() { const g = this.g, d = this.day, a = this.strain.x, u = g.setDay(d, { center: [-47, 2, -14], extent: 27 }).sun, L = g.r.lights[0], near = 1 - smooth(0, 2, this.t); if (near) L.color = soft(L.color, near); if (a) { const c = Math.cos(a), n = Math.sin(a), S = [u[0] * c + u[2] * n, u[1], u[2] * c - u[0] * n]; L.pos = S; g.room.mats.glow.uniforms.uSunDir = S; } /* pulled a little out of its place, never written down */ const s = g.cam.s.ex; if (s && this.at0) { s.x = s.target = exOf(d); s.v = 0; } if (g.cam.shot) g.cam.shot.ex = exOf(d); const k = smooth(0.30, 1, d) * (0.6 + 0.4 * this.batch.fire); g.r.points[1] = { pos: [-13, 10, -1], color: [36 * k, 12 * k, 3.2 * k], radius: 5 }; }
   /** Write the hour into the batch, and let the dough take it in: the look when it has changed enough to see, the temperature when the tray goes. */
   keep(last) { const g = this.g, b = this.batch; b.day = this.day ?? b.day; b.chill = Math.max(b.chill, chillOf(b.day)); if (Math.abs(b.chill - this.shown) > (last ? 0.001 : 0.05)) { this.shown = b.chill; g.food.relook(); } if (last) { for (const l of g.food.lumps) if (l.T == null) { l.twin.T.forEach((_, i) => { if (l.twin.h[i] > 0) l.twin.T[i] = l.twin.Ts[i] = 21 - 14 * b.chill; }); } g.food.relay(); g.stations.lumps?.look?.(); } }
   onTray(f) { const h = this.g.food.hit(f.ray(), 1.6); return h && Math.abs(h[0]) < 23.5 && Math.abs(h[1]) < 18.5; }
   rim(f) { const h = this.g.food.hit(f.ray(), 1.6); return h && (Math.abs(h[0]) > 18.3 || Math.abs(h[1]) > 13.8) && Math.abs(h[0]) < 23.5 && Math.abs(h[1]) < 18.5; }
   down(f) { if (this.gone) return; this.mode = this.rim(f) ? 'rim' : 'sun'; this.v = 0; if (this.mode === 'rim') { this.out = 0; this.lift = 0.12; this.g.food.place([TRAY[0], TRAY[1] + 0.12, TRAY[2]], 0, 0, 0.004); } }
-  move(f, dx) { if (this.mode === 'sun') { if (dx > 0) this.want += dx / this.g.w * SWEEP; } }
-  up(f) { if (this.mode === 'rim' && !this.gone) { if (f.travel < 18) this.away(); else { this.g.food.place(TRAY); this.g.audio.tray.thud({ height: 0.3, mass: 0.6 }); } } else if (this.mode === 'sun' && !this.gone && f.travel < 10 && f.held < 0.6 && this.onTray(f)) { this.out = 0; this.away(); } this.mode = null; }
+  move(f, dx) { if (this.mode === 'sun') { if (dx > 0) this.want += dx / this.g.w * SWEEP; this.back = Math.max(0, this.back - dx / this.g.w); } } // the other way it only strains: the hour does not come back
+  /** The light slips on by a few minutes, a little too far and back, so that its shadows are seen to move. Three times at most: the hour it spends is yours. */
+  idle(t) {
+    if (t < 0.1) this.nextHint = 4; if (t < this.nextHint || this.hints >= 3 || this.gone || this.sweep < 1) return; this.nextHint = t + 6; this.hints++; this.v = 0.07; this.strain.v += 2.0;
+    if (this.hints === 2) { const g = this.g; g.food.place([TRAY[0], TRAY[1] + 0.12, TRAY[2]], 0, 0, 0.004); g.in(0.16, () => { if (g.at !== this || this.mode === 'rim' || this.gone) return; g.food.place(TRAY); g.audio.tray.thud({ height: 0.3, mass: 0.6 }); }); }
+  }
+  up(f) { if (this.mode === 'rim' && !this.gone) { if (f.travel < 18) this.away(); else { this.g.food.place(TRAY); this.g.audio.tray.thud({ height: 0.3, mass: 0.6 }); } } else if (this.mode === 'sun' && !this.gone && f.travel < 10 && f.held < 0.6 && this.onTray(f)) { this.out = 0; this.away(); } this.mode = null; this.back = 0; }
   away() { this.gone = true; this.t2 = 0; this.x0 = this.out; this.g.audio.tray.lift(0.6); }
   update(dt, active) {
     if (!active) return; const g = this.g, f = g.finger; this.since += dt; if (!this.at0 && this.t > 1.2) this.at0 = true; if (this.t < 0.05) this.at0 = false;
     if (this.sweep < 1) { this.sweep = Math.min(1, this.sweep + dt / 1.0); slide(g, this.from0, BOWL, this.sweep); if (this.sweep >= 1) g.audio.bowl.knock(0.35); }
     // light has weight: it takes up the drag over a tenth of a second and runs on a little after it
     let d = 0; if (this.want > 0) { d = this.want * damp(0.055, dt); this.want -= d; if (this.want < 1e-5) this.want = 0; const v = d / Math.max(dt, 1e-3); this.v = lerp(this.v, v, damp(0.05, dt)); } else if (this.v > 0) { d = this.v * dt; } if (!(this.mode === 'sun' && this.want > 0)) this.v *= Math.pow(0.5, dt / (this.mode === 'sun' ? 0.05 : 0.22)); if (this.v < 1e-4) this.v = 0;
-    const was = this.day; this.day = Math.min(1, this.day + d + CREEP * dt); if (this.day !== was) { this.light(); this.keep(false); } if (this.since > 0.6 && (Math.abs(this.day - this.lit) > 0.07 || this.v === 0 && !this.want && Math.abs(this.day - this.lit) > 0.02)) { this.lit = this.day; this.since = 0; g.relight([-46, 12, -14]); }
+    const s = this.strain; s.target = -0.07 * (1 - Math.exp(-this.back / 0.16)); s.f = this.back ? 9 : 3.2; s.d = this.back ? 0.9 : 0.35; s.step(dt); if (!this.back && Math.abs(s.x) < 1e-4 && Math.abs(s.v) < 1e-3) s.x = s.v = 0;
+    const was = this.day; this.day = Math.min(1, this.day + d + CREEP * dt); if (this.day !== was || s.x) { this.light(); this.keep(false); } if (this.since > 0.6 && (Math.abs(this.day - this.lit) > 0.07 || this.v === 0 && !this.want && Math.abs(this.day - this.lit) > 0.02)) { this.lit = this.day; this.since = 0; g.relight([-46, 12, -14]); }
     if (this.mode === 'rim' && !this.gone) { const o0 = this.out; this.out = clamp((f.x - f.x0) * g.cam.cmPerPx, 0, 12); const v = Math.abs(this.out - o0) / Math.max(dt, 1e-3); if (v > 0.5) g.audio.dough.slide(v, f.nx); g.food.place([TRAY[0] + this.out, TRAY[1] + 0.12 + 0.12 * this.out, TRAY[2] + 0.1 * this.out], 0, 0, 0.004); if (this.out > 6) this.away(); }
     if (this.gone) { this.t2 += dt; const k = this.t2 / 0.62, e = k * k; g.food.place([TRAY[0] + this.x0 + 46 * e, TRAY[1] + 0.12 + 0.12 * this.x0 + 9 * smooth(0, 1, k), TRAY[2] + 0.1 * this.x0 + 14 * e], -0.10 * e, 0, -0.05 * Math.sin(Math.min(1, k) * 3.14)); if (k >= 1 && g.at === this) g.go(this.next); }
   }
