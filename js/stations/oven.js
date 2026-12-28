@@ -55,7 +55,7 @@ function pace(food, l, fire) {
   const f = foresee(food, l, fire), good = QUIET / haste(fire), want = WAIT / Math.pow(haste(fire), 0.7); let loud = f.quiet / want, calm = (f.over - f.quiet) / good; const at = x => lerp(calm, loud, smooth(0, 0.40, x));
   for (let i = 0; i < 14; i++) { let t = 0, last = 0, acc = 0; for (const x of f.X) { const dt = STEP / (x < 0 ? loud : at(x)); t += dt; if (x > 0) { acc += dt / gapAt(x, true); if (acc >= 1) { acc = 0; last = t; } } } last = last || t * 0.9; loud = clamp(loud * Math.pow(last / want, 0.8), 2, 30); calm = clamp(calm * Math.pow((t - last) / good, 0.7), 0.8, 30); } return { ...f, loud, calm, rate: v => v.past && !v.over ? at(v.x) : loud };
 }
-export { Voice, foresee, pace, spent };
+export { Voice, foresee, pace, spent, kit, element, bulb, sunOff, cap };
 
 // ------------------------------------------------------------------ surfaces
 // Hot air. It bends what is behind it, so it hangs behind whatever is sharp. When things burn it carries smoke.

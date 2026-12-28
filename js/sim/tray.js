@@ -157,14 +157,14 @@ export class TraySim {
     const up = (t, w, h, d) => { gl.bindTexture(gl.TEXTURE_2D, t.id); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.FLOAT, d); gl.bindTexture(gl.TEXTURE_2D, null); }; up(this.chunkTab, 5, this.maxChunks, this.chunkData);
     const from = this._uploaded || 0, n = this.nChunks - from; if (n > 0) { for (const t of [this.cp.a[0], this.cp.b[0]]) { gl.bindTexture(gl.TEXTURE_2D, t.id); gl.texSubImage2D(gl.TEXTURE_2D, 0, from, 0, n, 1, gl.RGBA, gl.FLOAT, this.chunkPos, from * 4); } gl.bindTexture(gl.TEXTURE_2D, null); } this._uploaded = this.nChunks;
   }
-  /** Advance by dt oven seconds (1 is right for play, 2 is fine for catching up). env: {air, tray, cooling, hot:[u,v], hotK} */
+  /** Advance by dt oven seconds (1 is right for play, 2 is fine for catching up). Set clip = [x, y, w, h] (cells) to let only one patch move on, and kmax when the dough is known to be stiffer than KMAX (fewer passes). env: {air, tray, cooling, hot:[u,v], hotK} */
   step(dt, env) {
-    if (!this.balls.length || dt <= 0) return; this.time += dt; const f = this.f, U = this.common, dx = U.uDx; const sub = Math.max(1, Math.ceil(dt * 4.6 * KMAX / (dx * dx))), h = dt / sub; const flip = () => { this.i.A = 1 - this.i.A; };
+    if (!this.balls.length || dt <= 0) return; this.time += dt; const f = this.f, U = this.common, dx = U.uDx; const clip = this.clip; if (clip) { gl.enable(gl.SCISSOR_TEST); gl.scissor(...clip); } const sub = Math.max(1, Math.ceil(dt * 4.6 * Math.min(KMAX, this.kmax ?? KMAX) / (dx * dx))), h = dt / sub; const flip = () => { this.i.A = 1 - this.i.A; };
     pass(this.p.prep, this.F.AD[1 - this.i.A], { ...U, uA: this.A, uB: this.B, uC: this.C, uF: [f.mk, f.yk, 0, 0] }); flip();
     for (let i = 0; i < sub; i++) { pass(this.p.flow, this.F.AD[1 - this.i.A], { ...U, uA: this.A, uD: this.Dt, uHet: this.het, uDt: h }); flip(); }
     pass(this.p.move, this.F.M[1 - this.i.M], { ...U, uA: this.A, uD: this.Dt, uE: this.E, uM: this.M }); this.i.M = 1 - this.i.M;
     pass(this.p.react, this.F.BCE[1 - this.i.B], { ...U, uDt: dt, uA: this.A, uD: this.Dt, uB: this.B, uC: this.C, uE: this.E, uEnv: [env.tray, env.air, 0, env.cooling ? 1 : 0], uG: [f.gk, f.setk, f.brown, f.skk], uHot: [...(env.hot || [-0.7, -0.7]), env.hotK ?? 1, 0] }); this.i.B = 1 - this.i.B;
-    if (this.nChunks) { pass(this.p.cmove, this.cp.writeFbo, { uP: this.cp.read[0], uD: this.Dt, uA: this.A, uB: this.B, uT: this.chunkTab, uSize: U.uSize }); this.cp.swap(); }
+    if (clip) gl.disable(gl.SCISSOR_TEST); if (this.nChunks) { pass(this.p.cmove, this.cp.writeFbo, { uP: this.cp.read[0], uD: this.Dt, uA: this.A, uB: this.B, uT: this.chunkTab, uSize: U.uSize }); this.cp.swap(); }
     this._show(); this.dirty = true;
   }
   /** Rasterise chocolate pieces to a distance map. region: [cx, cz, w, d] in tray cm; into: optional {fbo} of another size. */
