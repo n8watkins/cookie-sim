@@ -99,6 +99,6 @@ export class TimeDial {
   /** The whole tray as it stood in the oven at second t, painted into maps. Small and soft: it is only ever seen out of focus. */
   tray(t, maps) { const [a, b, f] = this._pair(t); this._blend(this.small, this.all, this.chips[1], a, b, f, [1, 1], [0, 0], [0, 0]); this.skinS.updateDistance(); this.small.drawChunks(); this.skinS.paint(maps); this.shownAll = t; const A = this.warm[a], B = this.warm[b]; return Math.max(A.h[0] * (1 + A.g[0]), B.h[0] * (1 + B.g[0])); }
   /** How loud it was at that second, 0..1. */
-  fizz(t) { const B = this.boil; if (!B || !B.length) return 0; let i = Math.min(B.length - 1, Math.floor(t / this.end * B.length)); while (i > 0 && B[i][0] > t) i--; while (i < B.length - 1 && B[i][0] < t) i++; const r = B[i][1], top = this.top || (this.top = 1), past = i > this._peak(); return clamp((r - (past ? 0.45 : 0.10)) / (past ? 0.55 : 0.90)) * top; }
+  fizz(t) { const B = this.boil; if (!B || !B.length) return 0; let i = Math.min(B.length - 1, Math.floor(t / this.end * B.length)); while (i > 0 && B[i][0] > t) i--; while (i < B.length - 1 && B[i][0] < t) i++; const r = B[i][1], top = this.top || (this.top = 1), past = i > this._peak(); return clamp((r - (past ? 0.50 : 0.10)) / (past ? 0.50 : 0.90)) * top; }
   _peak() { if (this._pkOf !== this.boil) { this._pkOf = this.boil; let k = 0; this.boil.forEach((b, i) => { if (b[1] > this.boil[k][1]) k = i; }); this._pk = k; } return this._pk; }
 }

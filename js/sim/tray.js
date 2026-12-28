@@ -110,7 +110,7 @@ const SHOW_FS = `uniform sampler2D uA,uE; out vec4 o; void main(){ vec4 a=texelF
 // position, turn, and 1 + how far it has ever melted (0 = still the shard you cut). A chip near the top feels the oven, a buried one feels the dough.
 const CHUNKMOVE_FS = `
 uniform sampler2D uP,uD,uA,uB,uT; uniform vec2 uSize; out vec4 o;
-void main(){ vec4 p=texelFetch(uP,ivec2(gl_FragCoord.xy),0); vec4 t=texelFetch(uT,ivec2(0,int(gl_FragCoord.x)),0); if(p.w<0.5){ o=p; return; } vec2 u=p.xy/uSize+0.5; vec2 d=texture(uD,u).xy; vec4 b=texture(uB,u); float z=t.x; p.xy+=clamp(d,-0.15,0.15)*(1.5*z*(2.0-z))*0.95; p.z+=d.x*0.35*(fract(t.y*7.0)-0.5); p.w=max(p.w,1.0+smoothstep(31.0,37.0,mix(b.x,b.y,0.38*z))); o=p; }`;
+void main(){ vec4 p=texelFetch(uP,ivec2(gl_FragCoord.xy),0); vec4 t=texelFetch(uT,ivec2(0,int(gl_FragCoord.x)),0); if(p.w<0.5){ o=p; return; } vec2 u=p.xy/uSize+0.5; vec2 d=texture(uD,u).xy; vec4 b=texture(uB,u); float z=t.x; p.xy+=clamp(d,-0.15,0.15)*(1.5*z*(2.0-z))*0.95; p.z+=d.x*0.35*(fract(t.y*7.0)-0.5); p.w=max(p.w,1.0+smoothstep(40.0,52.0,mix(b.x,b.y,0.38*z))); o=p; }`;
 const CHUNK_VS = `
 uniform sampler2D uP,uT,uS; uniform vec2 uSize; uniform vec4 uRegion; out vec2 vL; flat out vec4 vQ; flat out int vId; flat out vec4 vS;
 void main(){ int id=gl_InstanceID; vec4 p=texelFetch(uP,ivec2(id,0),0); vec4 t=texelFetch(uT,ivec2(0,id),0); vec4 s=texelFetch(uT,ivec2(1,id),0); vec2 c=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.0-1.0; float R=s.x+0.45; vec2 w=p.xy+c*R; vL=c*R; vId=id;

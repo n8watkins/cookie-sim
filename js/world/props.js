@@ -40,7 +40,7 @@ export const PARCH_VERT = `
 uniform vec4 uSheet; // half w, half d, curl, seed
 uniform sampler2D uMarks; uniform float uMarksOn;
 float lift0(vec2 p){ vec2 q=abs(p/uSheet.xy); float e=max(0.0,max(q.x,q.y)-0.86)/0.14; float n=gn2(p*0.075+uSheet.w)*1.1+gn2(p*0.19+uSheet.w*3.0)*0.5; float corner=smoothstep(1.55,2.0,q.x+q.y); return 0.030*gn2(p*0.16+7.0)*smoothstep(0.2,0.9,max(q.x,q.y))+e*e*uSheet.z*max(0.0,0.30+n)+corner*corner*uSheet.z*1.3; }
-float lift(vec2 p){ return lift0(p)+(uMarksOn>0.0?textureLod(uMarks,p/vec2(40.0,30.0)+0.5,0.0).g:0.0); }
+float lift(vec2 p){ return max(-0.035,lift0(p)+(uMarksOn>0.0?textureLod(uMarks,p/vec2(40.0,30.0)+0.5,0.0).g:0.0)); } // the pan is 0.055 below: paper never dips through steel
 void vertex(inout vec3 p,inout vec3 n){ float h=lift(p.xz); vec2 e=vec2(0.4,0.0); n=normalize(vec3(h-lift(p.xz+e.xy),0.4,h-lift(p.xz+e.yx))); p.y+=h; }`;
 
 /** The baking tray with its parchment. Move it by setting group.model. */

@@ -45,13 +45,14 @@ void main(){
   vec2 pm=w-m.xy, pl=w-m.zw*0.75, pf=w-m.zw*0.22; float crag=uSkin.z;
   // wet or set? the front that crawls in from the rim is ragged, never a clean ring
   float skn=sk+0.13*gn2(pl*1.5+60.0)+0.06*gn2(pl*4.3+8.0); float set=SS(0.42,0.60,skn); float wet=everHot*(1.0-set);
+  float heart=set*(1.0-SS(0.10,0.80,st+0.10*gn2(pl*1.3+20.0)))*(1.0-0.75*uCool),tan1=SS(0.45,0.98,st); // skinned over but not set underneath: still pale and damp to the eye. Gold comes as it sets, rim first
   float thick=SS(0.10,0.55,H);
   // ------------------------------------------------ raw dough: torn, craggy, grainy with sugar
   float cr1=0.5-abs(gn2(pm*vec2(1.5,1.9)+4.0)*1.3), cr2=0.5-abs(gn2(pm*3.7+14.0)*1.2); float lumps=fbm2(pm*1.35,3)*0.20+(cr1*0.16+cr2*0.07)*crag; float gr0=(N3(vec3(pm*0.62,0.3)).g-0.5)*0.05+(N3(vec3(pm*1.9,0.7)).r-0.5)*0.030;
   float side=SS(0.7,2.4,slp); float hd=H+raw*(lumps*SS(0.05,0.9,H)*(1.0-0.72*side)+gr0*SS(0.03,0.3,H)*(1.0-0.45*side)); /* on a steep side a bump in height is a long groove in the picture, so the sides stay plainer */ float hs=H;
   // ------------------------------------------------ once it has melted, a soft unevenness that travels with it
   float soft=fbm2(pl*0.80+7.0,3)*0.17+gn2(pf*2.0+1.0)*0.045; hd+=everHot*soft*SS(0.10,0.8,H)*(0.55+0.45*set)*(0.75+0.35*crag);
-  vec4 ch=textureLod(uChunk,(p-uChunkR.xy)/uChunkR.zw+0.5,0.0); float zt=-ch.y, mT=max(-ch.z,SS(0.02,0.25,sk)); float sdc=ch.x+gn2(w*3.3+2.0)*0.050*everHot+gn2(w*9.0)*0.014*everHot-0.05*mT; float over=zt-hd+gn2(w*2.7+40.0)*0.10; over+=0.42*SS(0.55,1.7,slp)*(1.0-set); float vis=SS(-0.15,0.06,over)*step(ch.x,0.41)*mix(1.0,SS(0.12,0.46,d2e+0.10*gn2(w*2.9)),everHot); float buried=(1.0-vis)*SS(-0.65,-0.05,zt-hd)*step(ch.x,0.41); vis*=SS(0.45,0.90,mT); // until it melts, chocolate is drawn as solid shards (see world/food.js)
+  vec4 ch=textureLod(uChunk,(p-uChunkR.xy)/uChunkR.zw+0.5,0.0); float zt=-ch.y, mT=-ch.z; float sdc=ch.x+gn2(w*3.3+2.0)*0.050*everHot+gn2(w*9.0)*0.014*everHot-0.05*mT; float over=zt-hd+gn2(w*2.7+40.0)*0.10; over-=0.35*SS(0.9,2.2,slp)*(1.0-set); /* a piece is drawn from above: on a wall it would run down like paint */ float vis=SS(-0.15,0.06,over)*step(ch.x,0.41)*mix(1.0,SS(0.12,0.46,d2e+0.10*gn2(w*2.9)),everHot); float buried=(1.0-vis)*SS(-0.65,-0.05,zt-hd)*step(ch.x,0.41); vis*=SS(0.45,0.90,mT); // until it melts, chocolate is drawn as solid shards (see world/food.js)
   hd+=raw*0.13*exp(-pow((ch.x-0.05)/0.11,2.0))*SS(-0.55,0.0,zt-hd)*(0.5+gn2(w*2.6+9.0)); // raw dough shoulders up against the pieces that stand in it
   hd+=SS(0.34,-0.15,ch.x)*buried*0.13*everHot; // hidden pieces hold the skin up in a dome
   // ------------------------------------------------ cracks. arcs round the rim, arcs round the domes, short splits between
@@ -73,20 +74,20 @@ void main(){
   float solidTop=zt-0.10*SS(-0.10,0.02,sdc)+(N3(vec3(w*0.8,ch.w)).r-0.5)*0.05+gn2(w*4.0+ch.w*30.0)*0.018; hs+=everHot*soft*SS(0.10,0.8,H)*0.8; float pool=hs+mix(0.055+0.05*SS(0.4,1.4,slp),-0.060,set)+0.155*sqrt(inC+0.0004)+gn2(w*1.3+ch.w*20.0)*0.06*inC; pool=mix(pool,max(zt,hs-0.05),0.30*(1.0-0.4*mT)); float hair=SS(0.035,0.0,abs(gn2(w*1.7+ch.w*40.0)+0.35*gn2(w*4.0)))*uCool*mT*inC; pool-=hair*0.012;
   float hh=mix(hd,mix(solidTop,pool,mT),cmask); hh=max(hh,0.006);
   // ------------------------------------------------ colour
-  float relief=hd-H; float bn=c.x*(0.82+0.50*(fbm2(pf*1.1+50.0,3)+0.15))*(1.0+0.35*gn2(pf*3.4+60.0)); float ex=S01(c.x*4.0); bn+=ex*(relief*0.85+0.045*lip+0.05*SS(0.45,0.05,d2e)); bn=max(0.0,bn);
+  float relief=hd-H; float bn=c.x*(0.82+0.50*(fbm2(pf*1.1+50.0,3)+0.15))*(1.0+0.35*gn2(pf*3.4+60.0)); float ex=S01(c.x*4.0); bn+=ex*(relief*0.85+0.045*lip+0.05*SS(0.45,0.05,d2e)); bn+=0.15*tan1*set; bn=max(0.0,bn);
   float floorB=min(bn,c.x*0.22+0.012); vec3 lab=doughLab(mix(bn,floorB,S01(crk*1.3)),uSkin.x); lab.x+=S01(crk*1.3)*2.0;
   lab.x+=raw*(gn2(pm*2.2)*2.6+(N3(vec3(pm*1.7,0.1)).g-0.5)*9.0-4.5); lab.y+=raw*2.0; lab.z+=raw*1.5; float peak=ex*(1.0-crk);
   lab.x+=set*((n1.r-0.5)*13.0+(n0.g-0.5)*9.0+(n2.r-0.5)*9.0*fine)*(1.0-0.5*crk); lab.y-=set*(n1.r-0.5)*2.5; lab.x-=S01(pit*22.0)*6.0*set; lab.y+=S01(pit*22.0)*1.6*set;
-  lab.xyz-=wet*vec3(7.0,-1.0,-3.5); // wet is darker and yellower
+  lab.xyz-=wet*vec3(7.0,-1.0,-3.5)+heart*vec3(-2.0,1.0,-3.0); // wet is darker and yellower
   float speck=dots2(pf*4.1+70.0,0.10+0.16*S01(uSkin.x),0.07,0.20).x*(0.35+0.65*everHot); lab=mix(lab,vec3(38.0,16.0,26.0),speck*S01(uSkin.x*1.1)*0.75); // browned milk solids
   float dst=dots2(pm*5.1+33.0,0.55*uSkin2.z,0.08,0.26).x; lab=mix(lab,vec3(26.0,11.0,13.0),dst*0.85*(1.0-cmask));
   float fl=SS(0.30,0.62,fbm2(pm*vec2(1.1,2.3)+wp+80.0,4)+0.34*uSkin2.x)*uSkin2.x; lab=mix(lab,vec3(88.0,0.8,9.0),fl*(0.80*raw+0.45*everHot*(1.0-S01(bn*2.0)))); // flour that never got folded in
   float smear=exp(-max(sdc,0.0)*13.0)*vis*mT*0.60; lab=mix(lab,vec3(31.0,13.0,18.0),smear*(1.0-cmask));
-  vec3 alb=lab2lin(lab); float rough=mix(0.62,0.30,wet); float sheen=uSkin.y*S01(fbm2(pf*0.7+90.0,3)*1.2+0.55)*(1.0-crk); rough=mix(rough,mix(0.80,0.47,sheen),set); rough=mix(rough,mix(0.42,0.85,uCool),crk*0.9); rough+=S01(pit*16.0)*0.15*set;
+  vec3 alb=lab2lin(lab); float rough=mix(0.62,0.30,wet); float sheen=uSkin.y*S01(fbm2(pf*0.7+90.0,3)*1.2+0.55)*(1.0-crk); rough=mix(rough,mix(0.80,0.47,sheen),set); rough=mix(rough,mix(0.42,0.85,uCool),crk*0.9); rough=mix(rough,0.34,heart*0.75); rough+=S01(pit*16.0)*0.15*set*(1.0-0.6*heart);
   vec3 cAlb=mix(vec3(0.066,0.030,0.0170),vec3(0.042,0.0170,0.0092),mT)*(0.86+0.40*N3(vec3(w*0.7,0.4)).r); float hot=SS(31.0,40.0,Ts); float cR=mix(0.42,mix(0.33,0.12,hot),mT)+(N3(vec3(w*1.9,0.6)).g-0.5)*0.08*(1.0-0.6*hot)+(N3(vec3(w*0.4,0.1)).r-0.5)*0.14*(1.0-hot); float crumb=dots2(w*6.0+5.0,0.07*mT,0.12,0.42).x; hh+=crumb*0.05*cmask; cAlb=mix(cAlb,alb,S01(crumb*4.0)); cR=mix(cR,0.8,S01(crumb*4.0));
   alb=mix(alb,cAlb,cmask); rough=mix(rough,cR,cmask); oH=vec4(hh,0,0,1); oC=vec4(max(alb,vec3(0.002)),clamp(rough,0.05,1.0));
   float sss=mix(0.50,0.42,set); sss=mix(sss,0.62,crk); sss*=1.0-0.80*S01(bn*0.75); sss=mix(sss,0.03,cmask);
-  rough-=raw*uDamp*0.14*(1.0-cmask); float coat=max(wet,raw*uDamp*SS(0.35,0.75,N3(vec3(pm*0.30,0.6)).r+0.6*relief))*(1.0-cmask); coat=max(coat,crk*0.55*(1.0-uCool)); coat=max(coat,S01(0.22*set*SS(0.8,0.0,d2e)*(1.0-0.7*uCool))*(1.0-cmask)); oP=vec4(sss,coat,cmask,everHot); }`;
+  rough-=raw*uDamp*0.14*(1.0-cmask); float coat=max(wet,raw*uDamp*SS(0.35,0.75,N3(vec3(pm*0.30,0.6)).r+0.6*relief))*(1.0-cmask); coat=max(coat,heart*0.62*(1.0-cmask)); coat=max(coat,crk*0.55*(1.0-uCool)); coat=max(coat,S01(0.22*set*SS(0.8,0.0,d2e)*(1.0-0.7*uCool))*(1.0-cmask)); oP=vec4(sss,coat,cmask,everHot); }`;
 
 const NRM_FS = `
 #include <hash>
