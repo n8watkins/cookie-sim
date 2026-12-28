@@ -61,8 +61,8 @@ void vertex(inout vec3 p,inout vec3 n){ float q=mix(uFlow.y,uFlow.x,p.y),a=p.x,e
 
   // ---------------------------------------------------------------- the shot
   enter() {
-    const g = this.g, b = g.batch, w = g.bowl; this.st = 'add'; this.ready = false; w.place(C, this.yaw = this.yawTo = 0); if (!w.live) w.wet(b); if (!g.board.pieces.n && b.pieces.length) g.board.lay(b);
-    g.cam.to(WIDE, 1.5); g.setDay(Math.max(b.day, 0.20), { center: [C[0], 4, C[2]], extent: 19 }); g.lamp({ color: [0, 0, 0] }); g.audio.room.at('bowl'); this.cup.visible = this.fill.visible = this.puffs.item.visible = true; this.clods.items.forEach(i => i.visible = true); this.pose(0); g.relight([C[0], 17, C[2] + 3]); this.board0 = b.pieces.map((_, i) => ({ i, on: true, ...g.board.where(i), v: [0, 0, 0] }));
+    const g = this.g, b = g.batch, w = g.bowl; this.st = 'add'; this.ready = false; g.stations.tide?.hand2bowl?.(); w.place(C, this.yaw = this.yawTo = 0); if (!w.live) w.wet(b); if (!g.board.pieces.n && b.pieces.length) g.board.lay(b);
+    g.cam.to(WIDE, 1.5); g.setDay(b.day, { center: [C[0], 4, C[2]], extent: 19 }); g.lamp({ color: [0, 0, 0] }); g.audio.room.at('bowl'); this.cup.visible = this.fill.visible = this.puffs.item.visible = true; this.clods.items.forEach(i => i.visible = true); this.pose(0); g.relight([C[0], 17, C[2] + 3]); this.board0 = b.pieces.map((_, i) => ({ i, on: true, ...g.board.where(i), v: [0, 0, 0] }));
   }
   handle = () => this.st === 'add' ? (!this.floured ? [C[0] + 11, 13, C[2] - 4] : [BOARD[0] - 6, 4, BOARD[2]]) : this.headAt();
   headAt() { const s = this.sp; return [C[0] + s.p[0], 4.5, C[2] + s.p[1]]; }

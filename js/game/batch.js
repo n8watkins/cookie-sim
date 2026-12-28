@@ -48,7 +48,7 @@ export function chop(seed) {
  * (cm from the middle of the lump, z01 = depth 0 bottom .. 1 top). The big one goes into the fourth and pokes out of its near side.
  */
 export function deal(b, mass, i) {
-  const used = new Set(b.lumps.flatMap(l => l.pieces.map(p => p[0]))), R = rng((b.seed ^ (i * 7919 + 77)) >>> 0), m = mound(mass), before = b.lumps.reduce((s, l) => s + l.mass, 0), left = Math.max(mass, DOUGH_MASS - before); const lead = b.pieces.findIndex(p => p.lead), rest = b.pieces.map((_, k) => k).filter(k => !used.has(k) && k !== lead);
+  const used = new Set([...(b.used || []), ...b.lumps.flatMap(l => l.pieces.map(p => p[0]))]), R = rng((b.seed ^ (i * 7919 + 77)) >>> 0), m = mound(mass), before = b.lumps.reduce((s, l) => s + l.mass, 0), left = Math.max(mass, (b.left0 || DOUGH_MASS) - before); const lead = b.pieces.findIndex(p => p.lead), rest = b.pieces.map((_, k) => k).filter(k => !used.has(k) && k !== lead);
   for (let k = rest.length - 1; k > 0; k--) { const j = Math.floor(R() * (k + 1)); [rest[k], rest[j]] = [rest[j], rest[k]]; } const n = Math.min(rest.length, Math.round((rest.length) * clamp(mass / left, 0, 1))), take = rest.slice(0, n).sort((x, y) => b.pieces[y].area - b.pieces[x].area); const out = [];
   if (lead >= 0 && !used.has(lead) && (i >= 3 || left - mass < 45)) { const a = Math.PI / 2 + R.range(-0.5, 0.5); out.push([lead, Math.cos(a) * m.r * 0.62, Math.sin(a) * m.r * 0.62, 0.62, R() * 6.283]); }
   take.forEach((k, j) => { const a = j * 2.39996 + R() * 0.9, q = Math.sqrt((j + 0.35) / Math.max(n, 1)) * m.r * 0.86; out.push([k, Math.cos(a) * q, Math.sin(a) * q, R() < 0.34 ? R.range(0.80, 1.0) : Math.pow(R(), 0.7) * 0.85, R() * 6.283]); }); return out;

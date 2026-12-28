@@ -183,7 +183,7 @@ export class Tide extends Station {
     if (this.mode === 'pour' && this.vol > 1) { this.nod = 0.7; } else if (this.mode === 'egg' && !this.bump) { this.eggV[0] += 16; this.eggV[1] += 13; this.g.in(0.16, () => this.mode === 'egg' && this.g.audio.bowl.tap(0.12)); } else if (this.mode === 'whisk' && !this.ready) { this.slip = 1; this.shiver = 0.12; this.g.audio.bowl.knock(0.12); }
   }
   update(dt, active) {
-    const g = this.g, w = this.wet; if (this.mode === 'wait' || this.mode === 'gone') { if (this.wOut > 0 && this.wOut < 1) { this.wOut = Math.min(1, this.wOut + dt / 0.7); this.poseWhisk(dt); if (this.wOut >= 1) for (const i of this.whisk) i.visible = false; this.updateDrips(dt); } if (this.mode === 'gone' && this.tail > 0) { this.tail -= dt; if (w.update(dt)) this.paint(); if (this.tail <= 0) this.hand2bowl(); } return; }
+    const g = this.g, w = this.wet; if (this.mode === 'wait' || this.mode === 'gone') { if (this.wOut > 0 && this.wOut < 1) { this.wOut = Math.min(1, this.wOut + dt / 0.7); this.poseWhisk(dt); if (this.wOut >= 1) for (const i of this.whisk) i.visible = false; this.updateDrips(dt); } if (this.mode === 'gone' && g.bowl.full.mat === w.mat) { this.tail -= dt; if (w.update(dt)) this.paint(); if (this.tail <= 0 && w.swell >= 1) this.hand2bowl(); } return; }
     if (!active) return; const f = g.finger; if (this.mode === 'whisk' && f.hover && !f.down && !f.touch && Math.hypot(f.x - (this.lx ?? f.x), f.y - (this.ly ?? f.y)) > 0.5) { this.moving = true; this.g.idleFor = 0; } this.lx = f.x; this.ly = f.y;
     if (this.nod > 0) { const a = this.nod; this.nod -= dt; if (!f.down) this.want = this.nod > 0 ? 0.05 : 0; if (a > 0.35 && this.nod <= 0.35) this.drip(g.pan.lip(), 0.12); }
     if (this.slip > 0 && this.hand) { this.slip -= dt * 2.2; const x = this.hand[0] - BOWL[0], z = this.hand[2] - BOWL[2], r = Math.hypot(x, z) || 1, s = r < 3.4 ? 1.1 : -0.5; this.hand = W(x + x / r * s * dt * 2.2, 3, z + z / r * s * dt * 2.2 + 0.2 * dt); }
@@ -203,8 +203,8 @@ export class Tide extends Station {
   }
   tidy() { for (const i of [...this.halves, this.yolk, this.chip, ...this.whisk, this.drop]) i.visible = false; this.butter.clear(); this.white.clear(); this.grains.clear(); this.mode = 'gone'; this.wOut = 1; this.tail = 0; const p = this.g.pan; p.fill(0); p.poolMat.uniforms.uDeep = 1.2; p.place(PAN_OFF); }
   /** From here on the bowl draws what is in it with its own surface. Nothing in the picture changes: by now it is all one wet mix. */
-  hand2bowl() { const b = this.g.bowl; if (b.full.mat !== this.wet.mat) return; this.stale = false; if (this.wet.stirring) { this.wet.still = 9; this.wet.paint(); } b.full.mat = b.mat; }
-  settle(batch) { super.settle(batch); const g = this.g; this.tidy(); g.bowl.empty(); this.wet.finish(batch.butter.brown, 1 - batch.gloss); for (let i = 0; i < 26; i++) { const a = i * 0.77; this.wet.smear(Math.cos(a) * 5, Math.sin(a) * 5, 0.5); } g.bowl.full.mat = g.bowl.mat; g.bowl.full.visible = true; }
+  hand2bowl() { const b = this.g.bowl; if (b.full.mat !== this.wet.mat) return; this.stale = false; if (this.wet.stirring) { this.wet.still = 9; this.wet.swell = 1; this.wet.paint(); } b.mat.uniforms.uCrag = 0; b.full.mat = b.mat; }
+  settle(batch) { super.settle(batch); const g = this.g; this.tidy(); g.bowl.empty(); this.wet.finish(batch.butter.brown, 1 - batch.gloss); for (let i = 0; i < 26; i++) { const a = i * 0.77; this.wet.smear(Math.cos(a) * 5, Math.sin(a) * 5, 0.5); } g.bowl.mat.uniforms.uCrag = 0; g.bowl.full.mat = g.bowl.mat; g.bowl.full.visible = true; }
 
   *bot(style) {
     const g = this.g, f = g.finger, Wd = g.w, H = g.h, P = p => g.r.project(p, Wd, H); const wait = function* (s) { const t = g.t + s; while (g.t < t) yield; }, slow = style === 'slow' ? 1.5 : style === 'fast' ? 0.6 : 1; let x = Wd * 0.72, y = H * 0.36; yield* wait(0.8 * slow);

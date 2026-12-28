@@ -82,7 +82,7 @@ export class Off extends Dial {
   idle(t) { if (!this.out && t > 4 && (t % 5) < 0.05) this.v = -4; }
   /** On, and it is another batch. If there is dough in the bowl it starts at the lumps. */
   again() {
-    const g = this.g, old = g.batch, left = old.left; this.card.item.visible = false; if (left >= 30) { const b = { ...old, lumps: [], salt: [], eaten: [], pulled: 0, quietFor: 0, peeks: 0, bang: 0, waited: 0, day: old.day, chill: Math.max(old.chill, 0.35), again: (old.again || 0) + 1 }; g.begin(old.seed); const fresh = g.batch; Object.assign(fresh, b); g.stations.knob.skip = 'lumps'; g.food.relook(); g.bowl.dough(fresh); } else g.begin(); g.go('knob');
+    const g = this.g, old = g.batch, left = old.left; this.card.item.visible = false; if (left >= 30) { const b = { ...old, lumps: [], salt: [], eaten: [], pulled: 0, quietFor: 0, peeks: 0, bang: 0, waited: 0, day: old.day, chill: Math.max(old.chill, 0.35), again: (old.again || 0) + 1, left0: left, used: [...(old.used || []), ...old.lumps.flatMap(l => (l.pieces || []).map(p => p[0]))] }; /* used: chocolate that has been eaten. The numbers of the rest stay as they were */ g.begin(old.seed); const fresh = g.batch; Object.assign(fresh, b); g.stations.knob.skip = 'lumps'; g.food.relook(); g.bowl.dough(fresh); } else g.begin(); g.go('knob');
   }
   settle(b) { super.settle(b); }
   *bot() { for (let i = 0; i < 50; i++) yield; yield* this.arc(0.9, -2.4, 1.6); for (let i = 0; i < 150; i++) yield; }

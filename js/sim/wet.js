@@ -4,7 +4,7 @@
 import { gl, tex2D, fbo, pass, fullProgram, PingPong, bindFbo, emptyVAO } from '../core/gl.js';
 import { clamp, lerp, smooth, noise1 } from '../core/mathx.js';
 import { reliefMaterial } from './relief.js';
-import { wall, WALL_GLSL, FULL_W, BOWL_IN, lookOf } from '../world/bowl.js';
+import { wall, WALL_GLSL, FULL_W, BOWL_IN, lookOf, BATTER_PAINT, BATTER_SHADE } from '../world/bowl.js';
 
 export const CASTLE = { r: 3.6, top: 3.24, h: 5.3, print: 2.35 }; // cm: radius at the foot and at the top, height, radius of the cup's printed ring
 export const MIX_ML = 250;                                        // butter + sugar + egg once everything has dissolved
@@ -31,7 +31,7 @@ const PAINT = `
 #include <noisetex2>
 uniform vec2 uSeed; uniform vec4 uLand; uniform vec4 uCastle; // uLand: where the butter lands, how hard, seconds. uCastle: how far it has come apart, radius of the print, final level, grit
 layout(location=0) out vec4 oH; layout(location=1) out vec4 oC; layout(location=2) out vec4 oP;
-${COMMON}
+${COMMON}${BATTER_PAINT}
 void main(){
   vec2 p=(uv-0.5)*uFW; vec4 a=cub(uMa,uv),b=cub(uMb,uv); float base=bowlWall(length(p)); vec2 m=b.xy; vec4 dy=vec4(0); vec2 o1=vec2(0),o2=vec2(0);
   if(uMix.x>0.5) b.w=clamp((b.w-0.2)/0.8,0.0,1.0); // a fifth of the grit is too fine to see or hear
@@ -51,17 +51,17 @@ void main(){
   float h=max(hd,step(base-0.25,lq)*le);
   float silk=uMix.x*smoothstep(0.45,1.0,uMix.y)*smoothstep(0.25,0.8,stirred)*(1.0-dry); // whisked: thick, glossy, and it keeps the last turns of the whisk as slow swells
   if(uMix.x>0.5) h+=dy.a;
-  if(silk>0.0){ float r=length(p),deep=lq-base,an=r*0.22; vec2 sw=mat2(cos(an),sin(an),-sin(an),cos(an))*p; h+=silk*uSeed.y*smoothstep(0.2,1.5,deep)*(0.10*gn2(sw*vec2(0.30,0.42)+uSeed.x)+0.035*gn2(sw*vec2(0.5,1.1)+7.0))+silk*0.03*exp(-max(deep,0.0)/0.16); } // the same swells the bowl draws later (world/bowl.js), so nothing changes when it takes over
+  if(silk>0.0){ float deep=lq-base; h+=silk*uSeed.y*batterSwell(p,deep,uSeed.x)+silk*0.03*exp(-max(deep,0.0)/0.16); }
   if(h<base-0.22||max(hd,le)<base-0.05&&uMix.x<0.5){ oH=vec4(0); oC=vec4(uWetC,0.5); oP=vec4(0); return; }
   vec3 sug=mix(uSoak,uDry,dry)*(0.80+0.55*(N3(q*0.33).r-0.2)*0.8-0.30*g*amp); vec3 col=sug; float rough=mix(0.30,0.85,dry);
   if(uMix.x>0.5){ float one=uMix.y; vec3 bs=mix(uSoak*1.15,uWetC,smoothstep(0.0,0.75,max(stirred*0.7,one))); float st=clamp(dy.b,0.0,1.0)*(1.0-one)*smoothstep(0.02,0.30,stirred); bs=mix(bs,uButterC*vec3(0.62,0.50,0.40),st*0.85);
     float y=clamp(dy.g,0.0,1.0); bs=mix(bs,vec3(0.78,0.265,0.012),smoothstep(0.03,0.55,y)*(1.0-one*one)); float gr=b.w*(1.0-0.35*one); bs*=1.0+gr*(0.30*(0.42-g)+0.9*n); col=mix(bs,uDry*(0.86-0.25*g+0.9*n),clamp(dry*1.2,0.0,1.0)*(1.0-smoothstep(0.75,1.0,one))); col=mix(col,uWetC*(1.0+b.w*(1.1*(0.42-g)+0.8*n)),smoothstep(0.55,1.0,one));
-    rough=mix(0.12+0.34*b.w,0.8,dry); vec4 n0=N3(vec3(p*0.55,0.2)),n1=N3(vec3(p*1.9,0.6)); vec3 sk=uWetC*(0.92+0.22*(n0.r-0.5)+0.16*(n1.r-0.5)); float an=length(p)*0.22; vec2 sw=mat2(cos(an),sin(an),-sin(an),cos(an))*p; sk=mix(sk,uButterC*vec3(0.62,0.50,0.40),0.14*smoothstep(0.15,0.75,gn2(sw*vec2(0.35,1.0)+2.0))); sk*=mix(0.62,1.0,smoothstep(0.0,0.35,lq-base)); col=mix(col,sk,silk*0.9); rough=mix(rough,mix(0.5,0.22,smoothstep(0.02,0.30,lq-base)),silk); }
+    rough=mix(0.12+0.34*b.w,0.8,dry); col=mix(col,batterCol(p,uWetC,lq-base),silk); rough=mix(rough,mix(0.5,0.22,smoothstep(0.02,0.30,lq-base)),silk); }
   oH=vec4(h,0,0,1); oC=vec4(max(col,vec3(0.002)),rough); oP=vec4(uMix.x>0.5?mix(0.42,0.62,silk):0.55,max(clamp(still*(1.0-stirred),0.0,1.0),0.95*silk*smoothstep(0.02,0.30,lq-base)),1.0,pool*(1.0-smoothstep(0.05,0.5,stirred))); }`;
 
 // what only exists on the way: dry grains that glint on a standing wall, clear butter you can see the bowl through, raw egg white
 const SHADE = `
-${COMMON.replace(WALL_GLSL, '')}
+${COMMON.replace(WALL_GLSL, '')}${BATTER_SHADE}
 uniform vec4 uLand;
 float grain(vec3 q){ return N3(q*2.5).b*0.55+N3(q*5.2+0.4).b*0.22+lumpy(q)*-4.0; }
 void foodShade(inout Surf s,vec2 xz,vec4 c,vec4 pr,vec4 nm,vec3 lp){
@@ -77,7 +77,7 @@ void foodShade(inout Surf s,vec2 xz,vec4 c,vec4 pr,vec4 nm,vec3 lp){
     // a crystal here and there faces the light like a tiny mirror
     vec4 f=N3(q*3.7+0.17); float face=smoothstep(0.60,0.72,N3(q*2.9+0.63).r)*gk; s.N=normalize(s.N+(vec3(f.r,N3(q*3.7+0.51).r,f.g)-0.5)*1.5*face); s.rough=mix(s.rough,0.20,face*0.9); s.spec=mix(s.spec,0.9,face*mix(0.35,1.0,dry)); s.ao*=1.0-0.30*gk*smoothstep(0.35,0.85,N3(q*2.5).b); }
   if(uMix.x<0.5){ float film=(1.0-dry)*(1.0-liq); float steep=1.0-smoothstep(0.35,0.85,s.N.y); s.ao*=1.0-0.75*steep*(1.0-dry)*(1.0-egg); s.spec=mix(s.spec,0.30,(1.0-dry)*steep); s.coat=max(0.26*film*(1.0-steep*0.8),egg*0.75); s.coatRough=mix(0.26,0.055,egg); vec3 sm=normalize(M*vec3(-nm.x,1.0,-nm.y)); s.coatN=normalize(mix(s.N,sm,mix(0.72,1.0,egg))); float lo=lumpy(q),cr=cells2(m*0.9+vec2(N3(q*0.12).r,N3(q*0.12+0.5).r)*1.2,0.95).x; s.albedo*=mix(vec3(1.0),vec3(0.92,0.70,0.46)*(1.0+6.0*lo)*(0.62+0.38*smoothstep(0.02,0.16,cr)),egg); float rim=egg*(1.0-smoothstep(0.10,0.24,a.w)); s.albedo=mix(s.albedo,vec3(0.74,0.66,0.46),0.10*rim); }
-  else { s.coat=max(egg*0.9,0.0); s.coatRough=0.06; s.coatN=normalize(M*vec3(-nm.x,1.0,-nm.y)); s.rough=max(s.rough,0.13); }
+  else { s.rough=max(s.rough,0.13); batter(s,lp,clamp(egg/0.95,0.0,1.0)*(1.0-liq)); }
   if(liq>0.004){ // look down through the butter: bend the ray, walk it to whatever is underneath, and let the butter eat the colours on the way
     vec3 V=normalize(F_cam.xyz-s.P); vec3 Ns=normalize(M*vec3(-nm.x,1.0,-nm.y)); vec3 T=refract(-V,Ns,1.0/1.45); vec3 t=transpose(M)*T; vec3 o=lp; float st=0.0,dep=0.0; vec4 k=a; float ground=0.0; 
     for(int i=0;i<9;i++){ vec3 x=o+t*st; k=textureLod(uMa,x.xz/uFW+0.5,0.0); float bw=bowlWall(length(x.xz)); ground=max(bw,k.x); dep=x.y-ground; if(dep<0.012) break; st+=max(dep*0.75,0.02); }
@@ -166,7 +166,7 @@ export class Wet {
   at(x, z) { const i = clamp(Math.floor((x / FULL_W + 0.5) * N), 0, N - 1), j = clamp(Math.floor((z / FULL_W + 0.5) * N), 0, N - 1), o = j * N + i; return Math.max(this.B[o], this.A[o * 4] + this.A[o * 4 + 3], this.A[o * 4 + 1]); }
 
   // ---------------------------------------------------------------- the whisk
-  start() { if (this.stirring) return; this._common(); pass(this.pi, this.dye.writeFbo, this.u); this.dye.swap(); this.stirring = true; this.still = 0; }
+  start() { if (this.stirring) return; this._common(); pass(this.pi, this.dye.writeFbo, this.u); this.dye.swap(); this.stirring = true; this.still = 0; this.swell = 0.2; }
   /** The yolk gives: its colour goes into the mix here. */
   burst(x, z, r) { this.yolk = [x, z, r, 1]; }
   /** The whisk went from its last place to (x, z): dx, dz cm. ring: the wires, [[x, z, dx, dz] x8]. Returns how gritty it is right here. */
@@ -178,10 +178,10 @@ export class Wet {
     const boil = len * 0.124, lv = this.level; for (let o = 0; o < N * N; o++) { const r = this.R[o]; if (r > 9.6) continue; const X = r * Math.cos(this.T[o]) - x, Z = r * Math.sin(this.T[o]) - z, k = Math.exp(-(X * X + Z * Z) / 6.2), i = o * 4; if (B[o] < lv) { sum += G[i + 3]; cnt++; here += G[i + 3] * k; hw += k; } if (k > 0.02 && len) { G[i + 3] *= 1 - Math.min(0.5, boil * k); const f = Math.min(0.6, len * 0.10 * k); A[i + 3] *= 1 - f; const top = Math.max(A[i], A[i + 1]) + (lv - Math.max(A[i], A[i + 1])) * f; A[i + 1] += (top - A[i + 1]) * f; A[i] += (top - A[i]) * f; } }
     const mean = sum / Math.max(cnt, 1); if (len) { const f = Math.min(0.5, len * 0.016); for (let o = 0; o < N * N; o++) G[o * 4 + 3] += (mean - G[o * 4 + 3]) * f; } this.grit = clamp((mean - 0.20) / 0.80); this.one = smooth(0.75, 0.08, this.grit); this.dirty = true; return clamp((here / Math.max(hw, 1e-3) - 0.20) / 0.80);
   }
-  _step(len, dt, reset) { pass(this.ps, this.dye.writeFbo, { uD: this.dye.a[0], uO: this.dye.a[1], uWire: this.wires, uS: [len, clamp(1 - this.grit), dt, this.swirl * dt], uYolk: this.yolk || [0, 0, 1, 0], uK: [reset, lerp(0.022, 0.16, smooth(0.15, 1, 1 - this.grit)), lerp(0.16, 1.05, clamp(1 - this.grit)), 1 / this.dn], uFW: FULL_W }); this.dye.swap(); this.yolk = null; this.still = 0; }
+  _step(len, dt, reset) { pass(this.ps, this.dye.writeFbo, { uD: this.dye.a[0], uO: this.dye.a[1], uWire: this.wires, uS: [len, clamp(1 - this.grit), dt, this.swirl * dt], uYolk: this.yolk || [0, 0, 1, 0], uK: [reset, lerp(0.022, 0.16, smooth(0.15, 1, 1 - this.grit)), lerp(0.16, 1.05, clamp(1 - this.grit)), 1 / this.dn], uFW: FULL_W }); this.dye.swap(); this.yolk = null; if (len > 0) this.still = 0; }
   _settle(dt) {
     const A = this.A, lv = this.level, k = 1 - Math.exp(-dt * lerp(0.05, 1.5, 1 - this.grit)); let off = 0; this.t += dt;
-    if (this.still < 4) { if (this.quietFrame) this._step(0, dt, 0); this.quietFrame = true; this.still += dt; this.swirl *= Math.pow(0.35, dt); }
+    if (this.still < 4) { if (this.quietFrame) this._step(0, dt, 0); this.quietFrame = true; this.still += dt; this.swell = clamp(this.swell + dt * (this.still > 0.25 ? 0.42 : -1.1), 0.2, 1); /* the slow swells come up while it rests, and go down under the whisk */ this.swirl *= Math.pow(0.35, dt); }
     for (let o = 0; o < N * N; o++) { if (this.R[o] > 9.8) continue; const i = o * 4, g = this.M[i + 3], f = k * (1.15 - g); const a = lv - A[i], b = lv - A[i + 1]; A[i] += a * f; A[i + 1] += (Math.max(A[i], lv) - A[i + 1]) * f; A[i + 3] *= 1 - f; off = Math.max(off, Math.abs(a) * (this.B[o] < lv ? 1 : 0)); }
     if (this.dirty || this.still < 4 || off > 0.01 && this.grit < 0.98) { this.dirty = false; this.tex(); return true; } return false;
   }
@@ -189,10 +189,10 @@ export class Wet {
   smear(x, z, k = 0.8) { const lv = this.level, r = 2.5 + 7.9 * Math.pow((lv - FLOOR) / 8, 1 / 2.4); const c = this.stuff.wet; bindFbo(this.g.bowl.filmFbo); gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendEquationSeparate(gl.FUNC_ADD, gl.MAX); gl.blendFuncSeparate(gl.ONE, gl.ZERO, gl.ONE, gl.ONE); this.pf.use().set({ uAt: [x, z, r + 0.35 + 0.8 * k * Math.random(), Math.random() * 40], uCol: [c[0], c[1], c[2], k], uFW: FULL_W }); gl.bindVertexArray(emptyVAO()); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); }
 
   // ---------------------------------------------------------------- the picture
-  _common() { const s = this.stuff, w = this.phase, tri = 0.5 - 0.5 * Math.cos(w * Math.PI); Object.assign(this.u, { uMa: this.ta, uMb: this.tb, uDye: this.dye.a[0], uOff: this.dye.a[1], uDry: s.dry, uSoak: s.soaked, uWetC: s.wet, uTintC: s.tint, uButterC: s.butter, uMix: [this.stirring ? 1 : 0, this.one, this.stirring ? this.gloss : this.brown, this.t], uFW: FULL_W, uPh: this.odd ? [tri, 1 - tri] : [1 - tri, tri], uLand: this.land, uCastle: [this.sat, CASTLE.print, this.level, this.grit], uSeed: [(this.g.batch.seed % 97) * 0.13, lerp(0.2, 1, smooth(0, 3, this.still ?? 9))] }); return this.u; }
+  _common() { const s = this.stuff, w = this.phase, tri = 0.5 - 0.5 * Math.cos(w * Math.PI); Object.assign(this.u, { uMa: this.ta, uMb: this.tb, uDye: this.dye.a[0], uOff: this.dye.a[1], uDry: s.dry, uSoak: s.soaked, uWetC: s.wet, uTintC: s.tint, uButterC: s.butter, uMix: [this.stirring ? 1 : 0, this.one, this.stirring ? this.gloss : this.brown, this.t], uFW: FULL_W, uPh: this.odd ? [tri, 1 - tri] : [1 - tri, tri], uLand: this.land, uCastle: [this.sat, CASTLE.print, this.level, this.grit], uSeed: [(this.g.batch.seed % 97) * 0.13, this.swell ?? 1] }); return this.u; }
   get gloss() { return this.stirring ? this.grit : 1; }
   /** Paint what there is into the bowl's maps. */
   paint() { const b = this.g.bowl; Object.assign(this.mat.uniforms, this._common()); this.mat.uniforms.uCrag = this.stirring ? 0.10 * this.grit * (1 - this.one) : lerp(0.12, 0.16, this.sat); pass(this.p, b.maps.f, this.u); b.maps.finish(FULL_W, FULL_W); b.full.visible = true; this.fresh = false; }
   /** Straight to the end: one level, glossy batter with `grit` left in it. */
-  finish(brown, grit) { this.begin(brown); this.stirring = true; this.dye.clear(); this.grit = grit; this.one = smooth(0.75, 0.08, grit); this.still = 9; const n = N * N; for (let o = 0; o < n; o++) { const i = o * 4, g = this.R[o] < 9.8; this.A[i] = this.A[i + 1] = g ? this.level : 0; this.A[i + 2] = 0; this.A[i + 3] = 0; this.M[i + 3] = grit * 0.80 + 0.20; } this.dirty = false; this.tex(); this.paint(); }
+  finish(brown, grit) { this.begin(brown); this.stirring = true; this.dye.clear(); this.grit = grit; this.one = smooth(0.75, 0.08, grit); this.still = 9; this.swell = 1; const n = N * N; for (let o = 0; o < n; o++) { const i = o * 4, g = this.R[o] < 9.8; this.A[i] = this.A[i + 1] = g ? this.level : 0; this.A[i + 2] = 0; this.A[i + 3] = 0; this.M[i + 3] = grit * 0.80 + 0.20; } this.dirty = false; this.tex(); this.paint(); }
 }
