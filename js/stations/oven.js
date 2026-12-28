@@ -15,7 +15,8 @@ import { haste, ovenFor, chunksOf } from '../game/batch.js';
 
 export const QUIET = 12;        // seconds of quiet at a middling fire before the good part is over. The pan uses the same number.
 export const WAIT = 85;         // seconds behind the glass until it goes quiet, at a middling fire
-const HUSH = 0.45, STIR = 0.10; // share of its loudest boil at which a cookie falls silent, and at which it first speaks up
+const EBB = 16;                 // seconds, out of those, in which the crackle thins out to nothing
+const HUSH = 0.57, STIR = 0.10; // share of its loudest boil at which a cookie falls silent, and at which it first speaks up
 const O = OVEN;
 
 // ------------------------------------------------------------------ what a cookie sounds like
@@ -25,15 +26,15 @@ const loudest = l => 0.0238 * Math.pow(l.mass / 48.6, 0.60);
 const spent = k => k.set > 0.75 || k.rimBrown > 0.55;
 /**
  * The voice of one lump. x: 0 silent .. 1 the thick of it. Rising, it speaks early and seldom; once past its loudest it stops
- * for good when less than HUSH of that is left, which is when the last of the shine goes from the middle.
+ * for good when less than HUSH of that is left. There is still a coin of shine in the middle then, and it closes over in the quiet.
  */
-const gapAt = (x, past) => Math.max(0.055, past ? 9 * Math.exp(-7.6 * x) : 4.4 * Math.exp(-6.3 * x));
+const gapAt = (x, past) => Math.max(0.055, past ? 9 * Math.exp(-5.6 * x) : 4.4 * Math.exp(-6.3 * x));
 class Voice {
-  constructor(l) { this.l = l; this.s = 0; this.hi = 0; this.top = loudest(l); this.past = false; this.quiet = false; this.over = false; this.x = 0; this.acc = 0; this.due = 1; this.last = 0; this.n = 0; this.still = 0; }
+  constructor(l) { this.l = l; this.s = 0; this.hi = 0; this.top = loudest(l); this.past = false; this.quiet = false; this.over = false; this.x = 0; this.acc = 0; this.due = 1; this.last = 0; this.n = 0; this.still = 0; this.turn = 1; this.since = 0; }
   /** sec: oven seconds that went by */
   hear(k, sec) {
-    this.s += (k.boil - this.s) * (1 - Math.exp(-sec / 14)); if (!this.past) { this.hi = Math.max(this.hi, this.s); this.top = Math.max(this.top * 0.9997, this.s); if (this.s < this.hi * 0.87 && (k.coin < 0.55 || (k.coin < 0.80 && this.hi > loudest(this.l) * 0.7))) { this.past = true; this.top = this.hi; } }
-    const r = this.s / this.top, lo = this.past ? HUSH : STIR; this.x = clamp((r - lo) / (1 - lo)); if (!this.past) this.x = Math.pow(this.x, 1.15) * 0.98; if (this.past && r <= HUSH) this.quiet = true; if (this.quiet) { this.x = 0; if (spent(k)) this.over = true; } return this.x;
+    this.s += (k.boil - this.s) * (1 - Math.exp(-sec / 14)); if (!this.past) { this.hi = Math.max(this.hi, this.s); this.top = Math.max(this.top * 0.9997, this.s); if (this.s < this.hi * 0.87 && (k.coin < 0.55 || (k.coin < 0.80 && this.hi > loudest(this.l) * 0.7))) { this.past = true; this.top = this.hi; this.turn = Math.max(this.s / this.top, HUSH + 0.05); } }
+    const r = this.s / this.top, lo = this.past ? HUSH : STIR; this.x = clamp((r - lo) / (this.turn - lo)); if (!this.past) this.x = Math.pow(this.x, 1.15) * 0.98; if (this.past && r <= HUSH) this.quiet = true; if (this.quiet) { this.x = 0; this.since += sec; if (spent(k)) this.over = true; } return this.x;
   }
   /** Seconds to the next crackle when nothing changes. Near the end every gap is longer than the one before. */
   get gap() { return gapAt(this.x, this.past); }
@@ -43,17 +44,20 @@ class Voice {
 /** Bake one lump ahead of time, on the CPU, to learn when it will go quiet and when the good part is over. Oven seconds. */
 function foresee(food, l, fire) {
   const t = new CookieTwin(l.r, l.h, food.f), o = new Oven(ovenFor(fire)), v = new Voice(l); for (let i = 0; i < t.N; i++) if (t.h[i] > 0) t.T[i] = t.Ts[i] = l.twin.time > 0 ? food.f.T0 : l.twin.T[0]; o.inside = true; o.air = o.cav = o.set; let first = 0, peak = 0, quiet = 0, over = 0, burnt = 0; const X = [];
-  for (let s = 0; s < 3000; s += STEP) { o.step(STEP); t.step(STEP, o.air + 2, o.tray + 1, false); const k = t.look(); v.hear(k, STEP); X.push(v.past ? v.x : -1); if (!first && v.x > 0.02) first = s; if (v.past && !peak) peak = s; if (v.quiet && !quiet) quiet = s; if (v.over && !over) { over = s; break; } }
+  for (let s = 0; s < 3000; s += STEP) { o.step(STEP); t.step(STEP, o.air + 2, o.tray + 1, false); const k = t.look(); v.hear(k, STEP); X.push([v.past, v.x, v.since]); if (!first && v.x > 0.02) first = s; if (v.past && !peak) peak = s; if (v.quiet && !quiet) quiet = s; if (v.over && !over) { over = s; break; } }
   return { first, peak, quiet: quiet || 700, over: over || (quiet || 700) + 100, X };
 }
 const STEP = 1;
 /**
- * How many oven seconds go by in a real one. The loud part takes WAIT seconds (a fierce fire less, a gentle one more). From the last
- * crackle on, the rate is whatever makes the good part last exactly as long as it did in the pan. After that the oven gets on with it.
+ * How many oven seconds go by in a real one. Until it goes quiet takes WAIT seconds (a fierce fire less, a gentle one more): quickly while there is
+ * nothing to hear yet, and slowly through the last EBB seconds, when every gap is longer than the one before. From the last crackle on, the rate is
+ * whatever makes the good part last exactly as long as it did in the pan. After that nothing holds the oven back, and it does not take long.
  */
 function pace(food, l, fire) {
-  const f = foresee(food, l, fire), good = QUIET / haste(fire), want = WAIT / Math.pow(haste(fire), 0.7); let loud = f.quiet / want, calm = (f.over - f.quiet) / good; const at = x => lerp(calm, loud, smooth(0, 0.40, x));
-  for (let i = 0; i < 14; i++) { let t = 0, last = 0, acc = 0; for (const x of f.X) { const dt = STEP / (x < 0 ? loud : at(x)); t += dt; if (x > 0) { acc += dt / gapAt(x, true); if (acc >= 1) { acc = 0; last = t; } } } last = last || t * 0.9; loud = clamp(loud * Math.pow(last / want, 0.8), 2, 30); calm = clamp(calm * Math.pow((t - last) / good, 0.7), 0.8, 30); } return { ...f, loud, calm, rate: v => v.past && !v.over ? at(v.x) : loud };
+  const f = foresee(food, l, fire), good = QUIET / haste(fire), k = 1 / Math.pow(haste(fire), 0.7), want = WAIT * k, thin = f.X.filter(([p, x]) => p && x > 0 && x < 0.8).length; let loud = f.quiet / want, calm = (f.over - f.quiet) / good; const ebb = clamp(thin * STEP / (EBB * k), 0.8, 30);
+  const at = (past, x, since) => !past ? loud * lerp(2.1, 1, smooth(0.05, 0.40, x)) : x > 0 ? lerp(ebb, loud, smooth(0.70, 1, x)) : lerp(ebb, calm, smooth(0, 25, since));
+  for (let i = 0; i < 14; i++) { let t = 0, last = 0, acc = 0; for (const [p, x, since] of f.X) { const dt = STEP / at(p, x, since); t += dt; if (p && x > 0) { acc += dt / gapAt(x, true); if (acc >= 1) { acc = 0; last = t; } } } last = last || t * 0.9; loud = clamp(loud * Math.pow(last / want, 0.8), 2, 30); calm = clamp(calm * Math.pow((t - last) / good, 0.7), 0.8, 30); }
+  return { ...f, loud, calm, ebb, rate: (v, late = 0, rim = 0) => v.over ? lerp(calm, Math.max(calm, loud * 3), smooth(0, 6, late) * smooth(5, 3.8, rim)) : at(v.past, v.x, v.since) }; // late: seconds since it was over. rim: how brown the rims are
 }
 export { Voice, foresee, pace, spent, kit, element, bulb, sunOff, cap };
 
@@ -147,7 +151,7 @@ export class Glass extends Station {
     this.followCam = true; this.about = 'The oven glass. Slide along it and listen. When a cookie goes quiet it is ready, though it looks raw. Pull the door down to take them out.'; this.handle = () => this.cam ? [O.x + this.x, -36, TRAY_IN[2] + this.zc] : TRAY_IN; this.R = rng(77);
     this.air = this.add(new Item(plane([0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]).build(), new Material('hotair', AIR, { blend: 'premul', refract: true, unlit: true, twoSided: true, uniforms: { uHot: 1, uSmoke: 0, uAir: [O.x, -40, 23, 24] } }), { name: 'ovenair', order: 12, visible: false })); this.smoke = new Vapour(this, { max: 26, thick: 1.0, name: 'smoke', order: 14, curl: 5 }); this.begin();
   }
-  begin() { this.voices = []; this.pace = null; this.x = this.zc = 0; this.vx = this.vz = 0; this.o = 0; this.ov = 0; this.pullK = 0; this.over = 0; this.mode = null; this.quietT = 0; this.stir = 0; this.look = null; this.gapT = 0; this.cam = false; this.burn = 0; this.ready = false; this.clock = 0; this.events = null; }
+  begin() { this.voices = []; this.pace = null; this.x = this.zc = 0; this.vx = this.vz = 0; this.o = 0; this.ov = 0; this.pullK = 0; this.over = 0; this.mode = null; this.quietT = 0; this.stir = 0; this.look = null; this.gapT = 0; this.cam = false; this.burn = 0; this.ready = false; this.clock = 0; this.late = 0; this.hint = 0; this.nudged = -1; this.breathed = 0; this.ax = undefined; this.events = null; }
   enter(from) {
     const g = this.g, b = g.batch, F = g.food; this.x = this.zc = this.vx = this.vz = this.o = this.ov = this.pullK = this.over = this.gapT = 0; this.mode = null; g.range.setDoor(0); F.place(TRAY_IN); if (!F.oven.inside) F.putIn(); F.oven.door = 0;
     if (this.voices.length !== F.lumps.length) { this.voices = F.lumps.map(l => new Voice(l)); const M = F.lumps.slice().sort((p, q) => p.mass - q.mass), ref = this.ref = M.length ? M[M.length >> 1].i : 0; this.pace = F.lumps.length ? pace(F, F.lumps[ref], b.fire) : null; this.quietT = 0; this.look = null; }
@@ -156,7 +160,7 @@ export class Glass extends Station {
     this.bound = this._bounds(); this.x = clamp(this.x, -this.bound[0], this.bound[0]); this.zc = clamp(this.zc, -this.bound[1], this.bound[1]); const E = g.r.env; E.min = [O.x - O.hx, O.y0, O.z0]; E.max = [O.x + O.hx, O.y1, O.z1]; this.glow = 1; this.cam = true; this._shot(from === 'door' ? 1.9 : 0.01); cap(g, 30); g.setDay(b.day, { center: TRAY_IN, extent: 24 }); sunOff(g); element(g, 1); bulb(g, 1); g.food.mat.uniforms.uFilm = 1; g.range.mats.element.uniforms.uEmitScale = 1.9; g.range.mats.glass.uniforms.uFog = 0; g.audio.room.at('oven'); g.audio.oven.glass(1); g.relight([O.x, -31, -4]); this.air.visible = true; this.smoke.clear();
   }
   _bounds() { const L = this.g.food.lumps; return [clamp(Math.max(3, ...L.map(l => Math.abs(l.x))) + 0.5, 3, 15), clamp(Math.max(2, ...L.map(l => Math.abs(l.z))), 2, 9)]; }
-  _shot(time) { const g = this.g, l = this.look, big = l ? l.look.radius : 4, w = clamp(big * 2 * 2.5, 21, 27), P = [O.x + this.x, -38.0, TRAY_IN[2] + this.zc * 0.9]; const f = l ? g.food.world(lerp(this.x, l.x, 0.4), l.look.height * 0.8, l.z + l.look.radius * 0.25) : P; g.cam.to({ at: P, yaw: 0, pitch: 0.350, dist: 63, w, h: w * 0.60, focus: f, ap: 0.42, ex: this.ex ?? 1.15, rise: -0.015 }, time); this.air.model = m4.trs([O.x, -28, clamp(f[2] - 5.5, -33, 0)], undefined, [23, 12, 1]); }
+  _shot(time) { const g = this.g, l = this.look, big = l ? l.look.radius : 4, tall = g.w < g.h, w = tall ? clamp(big * 2 * 1.45, 11, 15) : clamp(big * 2 * 2.5, 21, 27), P = [O.x + (tall && l ? lerp(this.x, this.ax ?? l.x, 0.5) : this.x), -38.0, TRAY_IN[2] + this.zc * 0.9]; const f = l ? g.food.world(lerp(this.x, l.x, 0.4), l.look.height * 0.8, l.z + l.look.radius * 0.25) : P; g.cam.to({ at: P, yaw: 0, pitch: 0.350, dist: 63, w, h: w * (tall ? 1.7 : 0.60), focus: f, ap: 0.42, ex: this.ex ?? 1.15, rise: -0.015 }, time); this.air.model = m4.trs([O.x, -28, clamp(f[2] - 5.5, -33, 0)], undefined, [23, 12, 1]); }
   down(f) { this.mode = 'press'; this.vx = this.vz = 0; this.pullK = 0; this.stir = Math.max(this.stir, 0.25); } // a touch on the glass: everything wet behind it shivers
   move(f, dx, dy) {
     if (this.over) return; const g = this.g, H = Math.min(g.w, g.h); if (this.mode === 'press' && f.travel > 9) { const X = Math.abs(f.x - f.x0), Y = f.y - f.y0; this.mode = Y > 0 && Y > X * 1.15 ? 'door' : 'lens'; if (this.mode === 'door') this.y0 = f.y0; }
@@ -168,18 +172,18 @@ export class Glass extends Station {
   update(dt, active) {
     if (!active) return; const g = this.g, F = g.food, A = g.audio, R = this.R, U = F.mat.uniforms; this.clock += dt;
     // ---- time
-    const ref = this.voices[this.ref]; if (!this.over) F.rate = this.pace ? this.pace.rate(ref) : 7; const t0 = this.seen ?? F.time, sec = Math.max(0, F.time - t0); this.seen = F.time; const gap = this.gapT;
+    const ref = this.voices[this.ref]; if (!this.over) { if (ref && ref.over) this.late += dt; F.rate = this.pace ? this.pace.rate(ref, this.late, F.mean('rimBrown')) : 7; } const t0 = this.seen ?? F.time, sec = Math.max(0, F.time - t0); this.seen = F.time; const gap = this.gapT;
     cap(g, this.mode || this.over || Math.abs(this.vx) + Math.abs(this.vz) > 0.6 || this.t < 2.2 || this.gapT > 0.02 ? 60 : 30);
     // ---- the lens: heavy, glides on, stops softly at the ends of the tray
     if (this.mode !== 'lens') { this.x += this.vx * dt; this.zc += this.vz * dt; const fr = Math.exp(-dt * 2.6); this.vx *= fr; this.vz *= fr; for (const [k, v, i] of [['x', 'vx', 0], ['zc', 'vz', 1]]) { const B = this.bound[i]; if (Math.abs(this[k]) > B) { this[k] += (Math.sign(this[k]) * B - this[k]) * damp(0.12, dt); this[v] *= Math.exp(-dt * 12); } } }
-    const cost = l => Math.hypot(l.x - this.x, (l.z - this.zc) * 1.25) - l.look.radius * 0.5 - (l === this.look ? 1.1 : 0); let best = null; for (const l of F.lumps) if (!best || cost(l) < cost(best)) best = l; this.look = best; const L = this.look; if (L) F.lens(L.x * 0.62 + this.x * 0.38, L.z, clamp(L.look.radius * 2 + 6.5, 13.5, 22));
+    const cost = l => Math.hypot(l.x - this.x, (l.z - this.zc) * 1.25) - l.look.radius * 0.5 - (l === this.look ? 1.1 : 0); let best = null; for (const l of F.lumps) if (!best || cost(l) < cost(best)) best = l; this.look = best; const L = this.look; if (L) this.ax = (this.ax ?? L.x) + (L.x - (this.ax ?? L.x)) * damp(0.35, dt); if (L) F.lens(L.x * 0.62 + this.x * 0.38, L.z, clamp(L.look.radius * 2 + 6.5, 13.5, 22));
     // ---- every cookie has its own voice. You hear the one you look at
     let fr = 0, fx = 0; const hush = 1 - 0.45 * gap; F.lumps.forEach((l, i) => { const v = this.voices[i]; if (sec > 0) v.hear(l.look, sec); const hit = !this.over && v.tick(dt, hush, R); if (!this.over) v.still = !hit && (v.quiet || (v.past && v.x < 0.3)) ? v.still + dt : 0; if (l !== L) { if (v.x > 0) { const r = 1 / v.gap; fr += r; fx += r * clamp((l.x - this.x) / 12, -1, 1); } if (hit && v.n % 3 === 0) this._burst(l, v, 0.6, false); } else { if (hit) this._burst(l, v, 1, true); } }); if (L) this.quietT = this.voices[L.i].still; /* each cookie keeps its own count: a glance at a neighbour starts nothing over */
     if (fr > 0.05 && !this.over) A.oven.fizz({ rate: Math.min(60, fr), gain: clamp(0.10 + fr * 0.006, 0, 0.4) * hush, x: fx / fr });
     const V = L && this.voices[L.i]; this.stir *= Math.exp(-dt * 6); const live = V ? smooth(0, 0.5, V.x) : 0; U.uTremble += (Math.max(live * 0.9, this.stir) - U.uTremble) * damp(0.10, dt);
     // ---- the door: an inch, a catch, and then all the way
-    let want = 0; if (this.mode === 'door' && !this.over) want = this.pullK < 0.075 ? CATCH * smooth(0, 0.075, this.pullK) : CATCH + 0.010 * smooth(0.075, TEAR, this.pullK); const was = this.o; if (this.over) { this.ov += (30 * (1 - this.o * 0.6) - this.ov * 3) * dt; this.o = Math.min(1, this.o + this.ov * dt); } else this.o += (want - this.o) * damp(want > this.o ? 0.035 : 0.06, dt);
-    if (Math.abs(this.o - was) > 1e-4) A.oven.door((this.o - was) / dt); if (!this.over && was > CATCH * 0.5 && this.o <= CATCH * 0.12 && want === 0) { if (!this.closed) { this.closed = true; A.oven.shut(0.25); } } if (this.o > CATCH * 0.6 && !this.over) { if (this.closed !== false) { this.closed = false; g.batch.peeks++; g.buzz(8); } } const gk = this.over ? 1 : clamp(this.o / CATCH); this.gapT = gk; g.range.setDoor(this.o); F.oven.door = Math.max(this.o, gk * 0.34); if (gk > 0.02) A.oven.gap(this.over ? 1 : gk * 0.4); A.oven.glass(1 - 0.6 * gk);
+    let want = 0; if (this.hint > 0) { this.hint = Math.max(0, this.hint - dt / 0.9); if (!this.mode) want = CATCH * 0.35 * Math.sin(Math.PI * this.hint); } if (this.mode === 'door' && !this.over) want = this.pullK < 0.075 ? CATCH * smooth(0, 0.075, this.pullK) : CATCH + 0.010 * smooth(0.075, TEAR, this.pullK); const was = this.o; if (this.over) { this.ov += (30 * (1 - this.o * 0.6) - this.ov * 3) * dt; this.o = Math.min(1, this.o + this.ov * dt); } else this.o += (want - this.o) * damp(want > this.o ? 0.035 : 0.06, dt);
+    if (Math.abs(this.o - was) > 1e-4) A.oven.door((this.o - was) / dt); if (!this.over && was > CATCH * 0.5 && this.o <= CATCH * 0.12 && want === 0) { if (!this.closed) { this.closed = true; A.oven.shut(0.25); } } if (this.o > CATCH * 0.6 && !this.over) { if (this.closed !== false) { this.closed = false; this.knows = true; g.batch.peeks++; g.buzz(8); } } const gk = this.over ? 1 : clamp(this.o / CATCH); this.gapT = gk; g.range.setDoor(this.o); F.oven.door = Math.max(this.o, gk * 0.34); if (gk > 0.02) A.oven.gap(this.over ? 1 : gk * 0.4); A.oven.glass(1 - 0.6 * gk);
     // ---- light. The element breathes as the thermostat clicks; the white hood lamp comes in through the inch and tells the truth
     const cyc = (this.clock * 0.085) % 1, on = smooth(0, 0.14, cyc) * (1 - smooth(0.52, 0.86, cyc)); const br = lerp(0.70, 1.0, on) * (0.985 + 0.015 * noise1(g.t * 2.3, 6)); const rim = F.mean('rimBrown'); this.burn = smooth(1.6, 4.5, rim); const lit = br * lerp(1, 0.07, this.burn) * (1 - 0.55 * gk * (this.over ? 0.3 : 1)); element(g, lit); bulb(g, 0.85 * lerp(1, 0.16, this.burn) * (1 - 0.5 * gk), O.x + this.x, TRAY_IN[2] + this.zc - 7, on * 0.3 + 0.9); g.range.setGlow((0.75 + 0.25 * g.batch.fire) * lerp(0.80, 1.0, on) * lerp(1, 0.62, this.burn)); const W = g.r.lights[0]; Object.assign(W, { spot: true, pos: [O.x - 6, -3, 32], axis: v3.norm([0.09, -0.62, -0.78]), cosOuter: 0.35, color: [2300 * gk, 2200 * gk, 2020 * gk], radius: 4, near: 26, far: 90, fov: 1.0, skipShadow: gk < 0.02 }); this.ex = lerp(1.12, 0.95, gk);
     // ---- air
@@ -187,6 +191,8 @@ export class Glass extends Station {
     // ---- and out it comes, by itself
     if (this.over) { this.over += dt; const t = this.over, k = smooth(0.10, 0.85, t), z = lerp(TRAY_IN[2], 40, k * k); F.place([O.x, TRAY_IN[1] + 6 * smooth(0.45, 0.85, t), z], 0, -0.02 * k); if (t < 0.7) A.oven.rack(90 * k); kit(g).fog(smooth(0.12, 0.62, t)); if (t > 0.66) { g.go('down'); return; } } else this._shot(this.t < 2 ? 0.7 : 0.16);
   }
+  /** Left alone the lens slides a finger's width and back, and early on, twice, the heat lifts the door a hair. By the clock, never by what the cookies do: that would give the answer away. */
+  idle(t) { const k = t < 6 ? -1 : Math.floor((t - 6) / 16); if (k !== this.nudged) { this.nudged = k; if (k >= 0 && !this.over) this.vx += (k & 1 ? -5 : 5) * (this.x > 0 ? -1 : 1); } const d = t < 14 || this.t > 40 ? 0 : t < 30 ? 1 : 2; if (d !== this.breathed) { if (d && !this.knows && !this.over) this.hint = 1; this.breathed = d; } }
   /** One bubble: the sound and the dimple are the same event. */
   _burst(l, v, k, near) {
     const g = this.g, R = this.R, c = l.look.coin, rad = l.look.radius, a = R() * 6.283, wet = Math.max(0.10, c), r = rad * (v.past ? wet * (0.55 + 0.45 * Math.sqrt(R())) * (c < 0.05 ? 1.6 * R() : 1) : R() < 0.5 ? 0.80 + 0.16 * R() : wet * Math.sqrt(R())); const size = clamp(0.42 * Math.pow(1 - R() * 0.985, -0.55), 0.42, 2.4) * lerp(1.25, 1, v.x), x = l.x + Math.cos(a) * r, z = l.z + Math.sin(a) * r; g.food.pop(x, z, size * k); if (!near) return; g.audio.oven.crackle({ size, gain: clamp(0.45 + 0.35 * v.x + 0.12 * size, 0, 1), x: xOf(g, g.food.world(x, 1, z)) }); this.stir = Math.max(this.stir, 0.18 * size); if (this.events) this.events.push(+g.t.toFixed(3));
@@ -203,7 +209,8 @@ export class Glass extends Station {
 // ================================================================== down
 const AIRB = 9;                                                       // cm above the stone when the lens clears
 const shotCarry = d => ({ at: [TRAY[0], 6.5, TRAY[2] + 1], yaw: 0, pitch: 0.50, dist: 74, w: 43, h: 31, focus: [TRAY[0], 8, TRAY[2] + 6], ap: 0.42, ex: d, rise: 0.0 });
-const shotRest = d => ({ at: [TRAY[0], 1.6, TRAY[2] + 0.5], yaw: 0, pitch: 0.60, dist: 62, w: 35, h: 24.5, focus: [TRAY[0], 1.6, TRAY[2] + 5.5], ap: 0.40, ex: d, rise: 0.02 });
+const COOL = 15, HOLDS = 72;                                            // oven seconds in a real one on the stone, and the core temperature under which a cookie carries itself
+const shotRest = (d, tall) => ({ at: [TRAY[0], 1.6, TRAY[2] + 0.5], yaw: 0, pitch: 0.60, dist: 62, w: tall ? 29 : 35, h: 24.5, focus: [TRAY[0], 1.6, TRAY[2] + 5.5], ap: 0.40, ex: d, rise: 0.02 });
 export class Down extends Station {
   build() {
     this.about = 'The tray, out of the oven and in your hands. Let go to set it on the stone. Rub to salt it. Press a cookie and pull up to take one.'; this.R = rng(41); this.handle = () => { const g = this.g, l = g.food.lumps.find(l => !l.gone); return this.state === 'air' || !l ? g.food.world(0, 1, 6) : g.food.world(l.x, 1, l.z); };
@@ -211,7 +218,7 @@ export class Down extends Station {
     this.crumbs = new Bits(this, { max: 60, geos: [crumbGeo(3), crumbGeo(8, 0.45)], mat: new Material('traycrumb', CRUMB, {}), r: 0.3, bounce: 0.3, slide: 0.4, name: 'traycrumb', seed: 4 }); this.crumbs.ground = (x, z) => this._ground(x, z); this.steam = new Vapour(this, { max: 48, thick: 0.75, name: 'traysteam', order: 30, curl: 5 }); this.dust = new Vapour(this, { max: 20, thick: 0.6, name: 'traydust', order: 31, curl: 9 });
     this.held = new Lifted(this, this.g.quality > 1 ? 1024 : 768, flakeGeo(0), sm); this.begin();
   }
-  begin() { this.state = 'air'; this.h = this.ht = AIRB; this.v = 0; this.sx = this.sz = 0; this.tx = this.tz = 0; this.vx = 0; this.rock = 0; this.rv = 0; this.fog = 0; this.landed = 0; this.waited = 0; this.map = null; this.mapT = 9; this.mode = null; this.pick = -1; this.rub = 0; this.tickT = 2; this.flop = 0; this.sag = 0; this.sv = 0; this.ready = false; this.mark = 0; this.goT = 0; this.nerve = 0; if (this.salt) { this.salt.clear(); this.crumbs.clear(); this.steam.clear(); this.dust.clear(); this.held.hide(); for (const v of [this.steam, this.dust]) v.update(0); this.salt.items.concat(this.crumbs.items).forEach(i => { i.visible = true; }); } }
+  begin() { this.state = 'air'; this.h = this.ht = AIRB; this.v = 0; this.sx = this.sz = 0; this.tx = this.tz = 0; this.vx = 0; this.rock = 0; this.rv = 0; this.fog = 0; this.landed = 0; this.waited = 0; this.map = null; this.mapT = 9; this.mode = null; this.pick = -1; this.rub = 0; this.tickT = 1; this.hot0 = 0; this.falling = null; this.flop = 0; this.sag = 0; this.sv = 0; this.ready = false; this.mark = 0; this.goT = 0; this.nerve = 0; if (this.salt) { this.salt.clear(); this.crumbs.clear(); this.steam.clear(); this.dust.clear(); this.held.hide(); for (const v of [this.steam, this.dust]) v.update(0); this.salt.items.concat(this.crumbs.items).forEach(i => { i.visible = true; }); } }
   enter(from) {
     const g = this.g, b = g.batch, F = g.food; this.begin(); if (F.oven.inside) F.takeOut(); F.rate = 0; g.range.setDoor(0); b.salt = []; b.waited = 0; this.fog = from === 'glass' ? 1 : 0; const d = this.dex = dayAt(b.day).ex * lerp(0.92, 1.05, b.day); g.setDay(b.day, { center: [TRAY[0], 3, TRAY[2]], extent: 27 }); g.hood(0); g.cam.cut(shotCarry(d)); this._place(); g.audio.room.at('tray'); g.relight([TRAY[0], 20, TRAY[2] + 14], true); F.lens(0, 3, 22); F.flush(); this.map = F.sync(); this.time0 = F.time; this.crumbBurst(0);
   }
@@ -229,18 +236,18 @@ export class Down extends Station {
   crumbBurst(k) { const R = this.R, F = this.g.food; if (!k) { for (let i = 0; i < 16; i++) { const l = F.lumps[Math.floor(R() * F.lumps.length)]; if (!l) break; const a = R() * 6.283, r = l.look.radius + 0.25 + R() * R() * 2.2, p = F.world(l.x + Math.cos(a) * r, 0.1, l.z + Math.sin(a) * r); this.crumbs.spawn({ p, s: 0.05 + 0.13 * R() * R() }); } return; } for (const e of this.crumbs.list) { e.rest = false; e.v = [R.range(-14, 14) * k, R.range(25, 95) * k, R.range(-14, 14) * k]; } for (const e of this.salt.list) if (!e.st) { e.rest = false; e.roll = 5; e.v = [R.range(-14, 14) * k, R.range(20, 90) * k, R.range(-14, 14) * k]; } }
   // ---- the finger
   down(f) {
-    const g = this.g; this.act = 0; this.pressT = 0; if (this.state === 'air' || this.state === 'fall') { this.mode = 'carry'; this.state = 'air'; this.v = 0; this.ht = this.h; this.tx = this.sx; this.tz = this.sz; this.rv += 0.5; return; } if (this.state !== 'rest' || this.goT) return;
+    const g = this.g; if (this.falling) return; this.act = 0; this.pressT = 0; if (this.state === 'air' || this.state === 'fall') { this.mode = 'carry'; this.state = 'air'; this.v = 0; this.ht = this.h; this.tx = this.sx; this.tz = this.sz; this.rv += 0.5; return; } if (this.state !== 'rest' || this.goT) return;
     const p = g.food.hit(f.ray(), 0.9); this.p0 = p; this.mode = 'press'; if (this.pick >= 0) { this.mode = 'lift'; this.l0 = this.lift; this.pull = this.lift; return; } const l = p && g.food.lumpAt(p[0], p[1], 0.35); this.over = l; const edge = !p || Math.abs(p[0]) > 16.2 || Math.abs(p[1]) > 11.6; if (!l && edge) this.mode = 'edge'; if (l) { this.press = l; } this.rv += 0.12;
   }
   move(f, dx, dy) {
-    const g = this.g, k = g.cam.cmPerPx; if (this.mode === 'carry') { this.ht = clamp(this.ht - dy * k * 1.15, 0, 34); this.tx = clamp(this.tx + dx * k * 0.6, -5, 22); this.nerve = this.ht > 20 && this.tx > 10 ? this.nerve + 1 : 0; return; }
+    const g = this.g, k = g.cam.cmPerPx; if (this.falling) return; if (this.mode === 'carry') { this.ht = clamp(this.ht - dy * k * 1.15, 0, 34); this.tx = clamp(this.tx + dx * k * 0.6, -5, 22); this.nerve = this.ht > 20 && this.tx > 10 ? this.nerve + 1 : 0; return; }
     if (this.mode === 'edge') { if (f.travel > 10) { if (f.y0 - f.y > Math.abs(f.x - f.x0) * 0.8 && f.y < f.y0) { this.mode = 'carry'; this.state = 'air'; this.ready = false; this.h = 0.02; this.ht = 0.3; this.tx = this.sx; this.tz = this.sz; g.audio.tray.lift(0.4); } else { this.mode = 'salt'; } } return; }
     if (this.mode === 'press' && f.travel > 9) { const up = f.y0 - f.y; this.mode = this.over && up > 0 && up > Math.abs(f.x - f.x0) * 1.1 ? 'lift' : 'salt'; if (this.mode === 'lift') { this._grip(this.over); this.l0 = 0; this.pull = up * k; } }
     if (this.mode === 'lift') { this.pull = Math.max(0, this.pull - dy * k * 1.05); this.px = clamp((this.px || 0) + dx * k, -9, 9); }
     if (this.mode === 'salt') { this.rub += Math.hypot(dx, dy); while (this.rub > 13) { this.rub -= 13; this._sprinkle(f, 1 + (this.R() < 0.45 ? 1 : 0), 1.0); } }
   }
   up(f) {
-    const g = this.g; if (this.mode === 'carry') { this.mode = null; if (this.state === 'air') { if (this.ht > 12 && this.tx > 10) return this._back(); this.state = 'fall'; this.v = 0; this.from = this.h; } return; }
+    const g = this.g; if (this.falling) return; if (this.mode === 'carry') { this.mode = null; if (this.state === 'air') { if (this.ht > 12 && this.tx > 10) return this._back(); this.state = 'fall'; this.v = 0; this.from = this.h; } return; }
     if (this.mode === 'press' || this.mode === 'edge') { if (f.travel < 9 && this.mode === 'press' && this.over && this.landed > 0.8) { this._grip(this.over); this.auto = true; this.pull = 0; } else if (f.travel < 9) this._sprinkle(f, 5, 1.5); } else if (this.mode === 'lift' && this.free > 0.5 && this.lift > 5) this._keep(); this.mode = null; this.press = null;
   }
   _back() { const g = this.g; this.state = 'back'; g.audio.tray.lift(0.3); g.food.putIn(); g.go('glass'); }
@@ -261,7 +268,7 @@ export class Down extends Station {
     else if (this.state === 'rest') { if (this.v > 0 || this.h > 0) { this.v -= 981 * dt; this.h += this.v * dt; if (this.h <= 0) { this.h = 0; if (this.v < -14) { A.tray.thud({ height: 0.4, mass: F.lumps.length }); this.v *= -0.2; } else this.v = 0; } } } this.vx = (this.sx - x0) / Math.max(dt, 1e-3);
     this.rv += (-this.rock * 1500 - this.rv * 16) * Math.min(dt, 0.02); this.rock += this.rv * Math.min(dt, 0.02); this.rock = clamp(this.rock, -1, 1); if (this.state !== 'rest' || Math.abs(this.rock) > 1e-4 || this.h !== h0 || !this.still) { this._place(); this.still = this.state === 'rest' && Math.abs(this.rock) < 1e-4; } if (this.state === 'air' && this.mode === 'carry' && this.h < 0.05 && this.ht < 0.05) { /* resting on the stone, still held */ }
     // ---- time on the stone
-    if (this.state === 'rest') { this.landed += dt; if (this.landed > 1 && !this.ready) { this.ready = true; } if (this.settleT > 0) { this.settleT -= dt; F.rate = 7 + this.settleK * 70; } else F.rate = this.goT ? 0 : 8; F.oven.tray += (24 - F.oven.tray) * (1 - Math.exp(-dt * 8 / 30)); /* the cold stone drinks the tray's heat */ this.waited += dt * 8; const T = F.mean('core'); F.skin.cool = smooth(62, 30, T); this.tickT -= dt; if (this.tickT <= 0) { A.tray.tick(clamp(0.3 + 0.7 * R())); this.rv += 0.05; const cool = F.oven.tray; this.tickT = (0.28 + 5.5 * Math.pow(smooth(170, 40, cool), 1.7)) * R.range(0.5, 1.6); } } else F.rate = 3;
+    if (this.state === 'rest') { this.landed += dt; if (this.landed > 1 && !this.ready) { this.ready = true; } if (this.settleT > 0) { this.settleT -= dt; F.rate = 7 + this.settleK * 70; } else F.rate = this.goT ? 0 : COOL; F.oven.tray += (24 - F.oven.tray) * (1 - Math.exp(-dt * 8 / 30)); /* the cold stone drinks the tray's heat */ this.waited += dt * F.rate; const T = F.mean('core'), hot = Math.max(0, ...F.lumps.map(l => l.gone ? 0 : l.look.core)); this.hot0 = Math.max(this.hot0, hot, HOLDS + 6); F.skin.cool = smooth(62, 30, T); /* it ticks for as long as any cookie on it is too soft to lift */ this.tickT -= dt; if (this.tickT <= 0 && hot > HOLDS - 1) { A.tray.tick(clamp(0.3 + 0.7 * R())); this.rv += 0.05; this.tickT = (0.22 + 4.5 * Math.pow(smooth(this.hot0, HOLDS - 2, hot), 1.7)) * R.range(0.85, 1.2); } } else F.rate = 3;
     // ---- a fresh look at the tray for small things, and flakes that stuck ride the dough as it sinks
     this.mapT += dt; const busy = this.salt.awake || this.crumbs.awake; if (this.mapT > (busy ? 0.35 : 0.9) && (busy || this.salt.list.length) && !F.cpu) { this.mapT = 0; this.map = F.sync(); }
     let dirty = this.h !== h0 || this.sx !== x0; for (const e of this.salt.list) if (e.st) { const l = F.lumps[e.st.i], x = l.x + e.st.x, z = l.z + e.st.z, y = F.world(x, this._top(x, z) + 0.012, z); if (dirty || Math.abs(e.p[1] - y[1]) > 0.004) { e.p = [y[0], lerp(e.p[1], y[1], dirty ? 1 : damp(0.12, dt)), y[2]]; this.salt.dirty = true; } } else if (e.kick) { e.kick = false; e.rest = false; if (e.v[1] < 12) e.v[1] = 12 + 10 * R(); } if (dirty) for (const e of this.crumbs.list) if (e.rest) { e.p[1] += this.h - h0; e.p[0] += this.sx - x0; this.crumbs.dirty = true; } this.salt.update(dt); this.crumbs.update(dt);
@@ -276,13 +283,17 @@ export class Down extends Station {
   }
   /** The cookie between your fingers. */
   _hold(dt) {
-    const g = this.g, F = g.food, A = g.audio; this.shiver = (this.shiver || 0) * Math.exp(-dt * 5); F.mat.uniforms.uTremble = this.shiver; if (this.zoom && !g.finger.down) { this.zoom = false; g.cam.to(shotRest(this.dex), 1.4); } if (this.press && this.mode === 'press') { this.shiver = Math.max(this.shiver, 0.15); }
+    const g = this.g, F = g.food, A = g.audio, R = this.R; this.shiver = (this.shiver || 0) * Math.exp(-dt * 5); F.mat.uniforms.uTremble = this.shiver; if (this.zoom && !g.finger.down) { this.zoom = false; g.cam.to(shotRest(this.dex, g.w < g.h), 1.4); } if (this.press && this.mode === 'press') { this.shiver = Math.max(this.shiver, 0.15); }
     if (this.pick < 0) { const l = F.lumps.find(l => !l.gone); if (this.state === 'rest' && this.landed > 0.5) F.lens(...this._focus()); return; } const l = F.lumps[this.pick], T = this.T = l.look.core, [mx] = limp(T), stiff = 1 - smooth(45, 75, T);
+    if (this.falling) { // out of the fingers: it opens as it comes down, and lands on its face with a slap
+      const f = this.falling, n = 4, q = dt / n; for (let i = 0; i < n; i++) { f.v -= 620 * q; this.lift = Math.max(0, this.lift + f.v * q); } this.px *= Math.exp(-dt * 20); this.sag += (-0.25 - this.sag) * damp(0.05, dt); this.held.pose(this.lift, [this.px * 0.6 + this.side * this.lift * 0.10, this.lift * 0.32], 1, this.sag, T); if (this.lift > 0) return;
+      const p = F.world(l.x, 0.15, l.z); this.falling = null; this._drop(true); this.rv += 2; this.shiver = 0.7; g.cam.shake = Math.max(g.cam.shake, 0.12); this.crumbBurst(0.18); for (let i = 0; i < 9; i++) { const a = R() * 6.283, c = Math.cos(a), s = Math.sin(a), d = l.look.radius * 0.95; this.crumbs.spawn({ p: [p[0] + c * d, p[1], p[2] + s * d], v: [c * R.range(8, 32), R.range(18, 60), s * R.range(8, 32)], s: 0.05 + 0.12 * R() * R() }); } return;
+    }
     if (this.auto) this.pull += dt * (this.free > 0.5 ? 13 : 7); if (this.mode !== 'lift' && !this.auto && !this.goT) this.pull = Math.max(0, this.pull - dt * 40); if (this.goT) this.pull = Math.max(this.pull, 9.5);
     const tough = lerp(1.5, 0.95, stiff), was = this.free; let want; if (this.free < 0.5 && this.pull < tough * 1.9) { want = tough * 0.62 * (1 - Math.exp(-this.pull / tough * 0.9)); } else { if (this.free < 0.5) { this.free = 0.51; this.sv = 5 + 4 * (1 - stiff); A.eat.tear({ k: 0.7, wet: 1 - stiff }); A.tray.lift(0.12); g.buzz(9); } this.free = Math.min(1, this.free + dt * 5); want = this.pull; } if (this.free < 0.5 && this.pull > 0.3) A.eat.tear({ k: 0.12 + 0.2 * this.pull / tough, wet: 1 - stiff });
     const vl = (want - this.lift) * (1 - Math.exp(-dt * 16)); this.lift += vl; this.sv += (-this.sag * lerp(160, 700, stiff) - this.sv * lerp(5, 14, stiff) + clamp(vl / Math.max(dt, 1e-3), -40, 60) * 0.35 * (1 - stiff * 0.9)) * dt; this.sag += this.sv * dt; this.sag = clamp(this.sag, -0.5, 0.6);
     const tip = this.held.pose(this.lift, [(this.px || 0) * 0.6 + this.side * this.lift * 0.10, this.lift * 0.32], this.free, this.sag * (0.15 + 0.85 * mx), T); const c = F.world(l.x, this.lift * 0.5, l.z); if (this.free > 0.5) { const s = this.held.item.bound; g.cam.shot && (g.cam.s.focus.target = [s[0], s[1], s[2] + this.lift * 0.1]); }
-    if (T > 72 && this.free > 0.9 && this.lift > 5.4 && !this.flop) { this._drop(true); return; } // far too soon: the first time it simply slides out of your fingers
+    if (T > HOLDS && this.free > 0.9 && this.lift > 5.4 && !this.flop) { this.falling = { v: 0 }; this.auto = false; return; } // far too soon: the first time it simply slides out of your fingers
     if (this.lift > 7 && this.auto) { this.auto = false; this._keep(); } if (this.lift > 13 && !this.goT) this._keep(); if (!this.goT && !this.auto && this.mode !== 'lift' && this.lift < 0.12 && this.pull <= 0) this._drop(false);
   }
   _focus() { const F = this.g.food, a = this.over && !this.over.gone ? this.over : null, L = F.lumps.filter(l => !l.gone), f = a || L.slice().sort((p, q) => q.z - p.z || Math.abs(p.x) - Math.abs(q.x))[0]; return f ? [a ? f.x : f.x * 0.3, a ? f.z : f.z * 0.6, a ? clamp(f.look.radius * 2 + 7, 14, 24) : 24] : [0, 0, 24]; }
