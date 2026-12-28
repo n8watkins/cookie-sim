@@ -16,22 +16,23 @@ import { TRAY_W, TRAY_D } from '../sim/tray.js';
 import { SkinMaps } from '../sim/doughskin.js';
 import { BreakFace, THRU } from '../sim/breakface.js';
 import { Strings } from '../sim/strings.js';
+import { Shards, STUCK, RIDE } from './food.js';
 
 const SOLID = `
 #include <doughcolour>
-uniform sampler2D uH,uNm,uCm,uPm,uFH,uFN,uFC,uFP,uPath,uKm; // outside maps, face atlas, path of the break, plan of the chocolate
+uniform sampler2D uH,uNm,uCm,uPm,uFH,uFN,uFC,uFP,uPath; // outside maps, face atlas, path of the break
 uniform vec4 uCen,uReg;      // middle on its tray and how it is held (cos, sin). region of the outside maps
 uniform vec3 uLo,uHi;        // the box it lives in
 uniform mat4 uInv,uShare;    // world -> this half. this half -> where it was before the hands moved
 uniform vec4 uCut;           // half length of the face, lowest y, highest y, side
 uniform vec4 uTip;           // z the crack has reached, 1 = still joined behind it, sag per cm2, 0..1 how open
 uniform vec4 uBite;          // centre x z, radius, way it faces. uGone: 0..1
-uniform float uGone,uCrag,uShardK,uCool; uniform vec4 uUnder; // brown underneath in the middle and at the rim, tint, seed
+uniform float uGone,uCrag,uCool; uniform vec4 uUnder; // brown underneath in the middle and at the rim, tint, seed
 vec2 toTray(vec2 l){ return uCen.xy+vec2(uCen.z*l.x+uCen.w*l.y,-uCen.w*l.x+uCen.z*l.y); }
 vec2 warp(vec3 p){ vec4 a=N3(p*0.115+0.13),b=N3(p*0.37+0.41); return ((a.rg-0.5)*1.5+(b.rg-0.5)*0.62)*uCrag; }
 // hands bend it a little, and behind the crack both halves are still one cookie
 vec3 back(vec3 h){ vec3 p=h; if(uTip.y>0.0){ vec3 q=(uShare*vec4(h,1.0)).xyz; float w=uTip.y*smoothstep(uTip.x+0.10,uTip.x-1.30,q.z)*exp(-0.55*max(q.x*uCut.w,0.0)); p=mix(h,q,w); } p.y+=uTip.z*p.x*p.x; return p; }
-float topAt(vec3 p){ vec2 t=toTray(p.xz); vec2 u=(t+warp(vec3(t.x,p.y,t.y))-uReg.xy)/uReg.zw+0.5; float h=textureLod(uH,u,0.0).r; if(uShardK>0.0){ vec4 k=textureLod(uKm,u,0.0); h=max(h,mix(h,-k.y,uShardK*step(k.x,0.0)*step(0.02,h))); } return h; }
+float topAt(vec3 p){ vec2 t=toTray(p.xz); vec2 u=(t+warp(vec3(t.x,p.y,t.y))-uReg.xy)/uReg.zw+0.5; return textureLod(uH,u,0.0).r; }
 float underAt(vec3 p){ return 0.0; }
 float rowV(float y,float r){ return (clamp((y-uCut.y)/(uCut.z-uCut.y),0.012,0.988)+r)/3.0; }
 float pathAt(vec3 p){ return textureLod(uPath,vec2(p.z/uCut.x*0.5+0.5,(p.y-uCut.y)/(uCut.z-uCut.y)),0.0).r; }
@@ -86,7 +87,6 @@ void surface(inout Surf s,in V v){
       vec2 E=vec2(0.02,0.0); float b0=N3(q*1.25+0.53).r+0.5*a0.g-pore*0.5; bump=-vec3(BF(E.xyy)-b0,BF(E.yxy)-b0,BF(E.yyx)-b0)/E.x*0.030*side; }
     float gk=(1.0-pr.b)*clamp(1.6-cm*70.0,0.0,1.0); if(gk>0.0){ vec3 g=vec3(xz*5.2,0.37); vec2 E=vec2(0.012,0); float a0=N3(g).r; nm.xy+=gk*0.16*vec2(N3(g+E.xyy).r-a0,N3(g+E.yxy).r-a0)/E.x*0.05; }
     vec3 Nl=normalize(vec3(-nm.x,1.0,-nm.y))+bump,nd=normalize(vec3(-mix(n3.xy,n4.xy,0.45),1.0).xzy); float var=clamp(length(nm.xy-n3.xy)*0.16*smoothstep(0.004,0.03,cm),0.0,0.22); vec3 cn=vec3(-n3.x,1.0,-n3.y);
-    if(uShardK>0.0){ vec4 K=textureLod(uKm,u,0.0); float on=uShardK*step(K.x,0.0)*step(0.0,-K.y-textureLod(uH,u,0.0).r); if(on>0.0){ vec4 a=N3(tp*0.62),b=N3(tp*1.9+0.3); c=mix(c,vec4(vec3(0.060,0.0255,0.0145)*(0.8+0.4*a.r+0.4*(b.r-0.5)),0.46),on); nm.xy*=1.0-on; Nl=mix(Nl,normalize(vec3(a.r-0.5,1.6,a.g-0.5)),on); pr=mix(pr,vec4(0.05,0,1,0),on); nd=mix(nd,Nl,on); } }
     #define RT(n) vec3(uCen.z*(n).x-uCen.w*(n).z,(n).y,uCen.w*(n).x+uCen.z*(n).z)
     N=normalize(RT(Nl)); Nd=normalize(RT(nd)); s.albedo=c.rgb; s.rough=clamp(max(c.a,0.40*pr.b*uCool)+var*(1.0-pr.b*0.5),0.06,1.0); s.sss=mix(vec3(0.46,0.40,0.32),vec3(0.60,0.42,0.27),pr.a)*pr.r; s.powder=0.35*(1.0-pr.b)*(1.0-pr.g); s.ao=nm.z; s.spec=mix(0.42,0.55*mix(0.18,1.0,smoothstep(0.12,0.50,Nl.y)),pr.b); s.coat=pr.g*0.75; s.coatRough=0.24; s.coatN=normalize(RT(normalize(cn)));
     s.thin=pr.r*0.30*pr.a*smoothstep(0.8,0.1,mp.y); s.thinCol=c.rgb*vec3(1.15,0.80,0.50); Nd=normalize(mix(N,Nd,clamp(pr.r*1.25,0.0,0.9)));
@@ -110,15 +110,29 @@ void surface(inout Surf s,in V v){
 }`;
 const SALT = `void surface(inout Surf s,in V v){ float a=N3(v.O*1.4+v.inst.x).r; s.albedo=vec3(0.80,0.79,0.77); s.rough=0.16+0.3*a; s.spec=0.55; s.sss=vec3(0.7,0.7,0.72); s.thin=0.5; s.thinCol=vec3(0.95,0.93,0.9); s.N=normalize(v.N+0.25*(vec3(a,N3(v.O*1.9).r,N3(v.O*2.3).g)-0.5)); s.Nd=v.N; }`;
 
+// The shards nobody has melted yet are the very ones the tray draws, moved with the half they are in and cut off where the cookie broke. What shows inside
+// one is its cut face. A shard sits in the cookie as it was (vM); the picture is where the hands have taken that place, so back() is solved the other way round.
+const HOLD = RIDE + `uniform vec4 uCen,uCut,uTip; uniform mat4 uShare; out vec3 vM;
+void vertex(inout vec3 p,inout vec3 n){ ride(p,n); p.xz=vec2(uCen.z*p.x-uCen.w*p.z,uCen.w*p.x+uCen.z*p.z); n.xz=vec2(uCen.z*n.x-uCen.w*n.z,uCen.w*n.x+uCen.z*n.z); vM=p; vec3 q=p,h=p; mat4 A=mat4(1.0);
+  for(int i=0;i<4;i++){ vec3 m=vM; m.y-=uTip.z*h.x*h.x; float w=uTip.y*smoothstep(uTip.x+0.10,uTip.x-1.30,q.z)*exp(-0.55*max(q.x*uCut.w,0.0)); A=mat4(1.0)*(1.0-w)+uShare*w; h=(inverse(A)*vec4(m,1.0)).xyz; q=(uShare*vec4(h,1.0)).xyz; } p=h; n=normalize(transpose(mat3(A))*n); }`;
+const HELD = STUCK.replace('void surface(', 'void stuck(') + `
+uniform sampler2D uPath; uniform vec4 uCut,uTip,uBite; uniform float uGone; in vec3 vM;
+void surface(inout Surf s,in V v){ float k=uCut.w,ot=uTip.y>0.0?smoothstep(uTip.x-0.05,uTip.x+0.55,vM.z)*uTip.w:1.0; if(k*(vM.x-textureLod(uPath,vec2(vM.z/uCut.x*0.5+0.5,(vM.y-uCut.y)/(uCut.z-uCut.y)),0.0).r)<0.045*ot) discard;
+  if(uGone>0.0&&length(vM.xz-uBite.xy-vec2(0.0,1.0)*(1.0-uGone)*uBite.z*1.25)<uBite.z+0.03) discard;
+  #ifndef PASS_SHADOW
+  if(v.front){ stuck(s,v); return; } vec4 a=N3(vM*0.9+0.45),b=N3(vM*2.6+0.25); s.albedo=vec3(0.066,0.030,0.0175)*(0.75+0.5*a.r); s.rough=0.52+0.22*(b.g-0.5); s.spec=0.45; s.sss=vec3(0.06,0.03,0.02); s.N=normalize(mat3(uModel)*(vec3(-k,0.0,0.0)+0.55*vec3(0.0,a.g-0.5+0.6*(b.r-0.5),a.r-0.5+0.6*(b.g-0.5)))); s.Nd=normalize(mat3(uModel)*vec3(-k,0.0,0.0));
+  #endif
+}`;
+
 /** One half. Move it with place(); everything about how it looks belongs to the cookie. */
 class Half {
   constructor(hero, k) {
     this.hero = hero; this.k = k; this.side = k ? 1 : -1; this.model = m4.id(); this.share = m4.id();
     this.item = new Item(hero.boxMesh, hero.mat, { name: 'half' + k, env: false, uniforms: { uLo: [0, 0, 0], uHi: [1, 1, 1], uInv: m4.id(), uShare: m4.id(), uCut: [1, 0, 1, this.side], uTip: [0, 0, 0, 1], uGone: 0, uBite: [0, 0, 1, 0] }, bound: [0, 0, 0, 9] });
-    this.salt = new Item(hero.noSalt, hero.saltMat, { name: 'salt' + k, env: false, visible: false, bound: [0, 0, 0, 9] }); hero.owner.add(this.item); hero.owner.add(this.salt);
+    this.salt = new Item(hero.noSalt, hero.saltMat, { name: 'salt' + k, env: false, visible: false, bound: [0, 0, 0, 9] }); this.raw = new Item(hero.noSalt, hero.raw.mat, { name: 'raw' + k, env: false, visible: false, uniforms: this.item.uniforms, bound: [0, 0, 0, 9] }); hero.owner.add(this.item); hero.owner.add(this.salt); hero.owner.add(this.raw);
   }
   /** Rigid: this half's own frame -> world. */
-  place(m) { this.model = m; this.item.model = m; this.item.uniforms.uInv = m4.inv(m); this.salt.model = m; const c = this.centre(); this.item.bound = [...c, this.hero.R * 1.25 + 0.6]; this.salt.bound = this.item.bound; return this; }
+  place(m) { this.model = m; this.item.model = m; this.item.uniforms.uInv = m4.inv(m); this.salt.model = this.raw.model = m; const c = this.centre(); this.item.bound = [...c, this.hero.R * 1.25 + 0.6]; this.salt.bound = this.raw.bound = this.item.bound; return this; }
   /** World point of a spot in this half: x, y, z in cm in its own frame (sagging included). */
   at(x, y, z) { return m4.point(this.model, [x, y - this.item.uniforms.uTip[2] * x * x, z]); }
   centre() { return this.at(this.side * this.hero.R * 0.42, this.hero.top * 0.45, 0); }
@@ -132,11 +146,11 @@ export class HeroCookie {
   constructor(owner, quality = 1) {
     this.owner = owner; this.q = quality; const w = [1024, 1280, 1536][quality]; this.maps = new SkinMaps(w, w, { chunks: true }); this.face = new BreakFace(quality); this.R = 4; this.top = 1.3; this.held = 0; this.eaten = 1; this._bite = 0;
     this.boxMesh = box([0, 0, 0], [1, 1, 1]).build(); const f = this.face, m = this.maps;
-    this.mat = new Material('hero', SOLID, { customDepth: true, cullFront: true, noEnv: true, vert: `uniform vec3 uLo,uHi; void vertex(inout vec3 p,inout vec3 n){ p=mix(uLo,uHi,p); }`, defines: { MAXS: [48, 64, 80][quality] }, uniforms: { uH: m.H, uNm: m.N, uCm: m.C, uPm: m.P, uKm: m.K, uFH: f.H, uFN: f.N, uFC: f.C, uFP: f.P, uPath: f.path, uCen: [0, 0, 1, 0], uReg: [0, 0, 1, 1], uCrag: 0.09, uShardK: 0, uCool: 0, uUnder: [0.2, 0.6, 0.5, 0] } });
-    this.saltMat = new Material('flake', SALT, { noEnv: true }); this.noSalt = new Geo().build(); this.halves = [new Half(this, 0), new Half(this, 1)]; this.strings = new Strings(owner); this.model = m4.id(); this.open = 0; this.apart = false; this.visible(false);
+    this.mat = new Material('hero', SOLID, { customDepth: true, cullFront: true, noEnv: true, vert: `uniform vec3 uLo,uHi; void vertex(inout vec3 p,inout vec3 n){ p=mix(uLo,uHi,p); }`, defines: { MAXS: [48, 64, 80][quality] }, uniforms: { uH: m.H, uNm: m.N, uCm: m.C, uPm: m.P, uFH: f.H, uFN: f.N, uFC: f.C, uFP: f.P, uPath: f.path, uCen: [0, 0, 1, 0], uReg: [0, 0, 1, 1], uCrag: 0.09, uCool: 0, uUnder: [0.2, 0.6, 0.5, 0] } });
+    this.saltMat = new Material('flake', SALT, { noEnv: true }); this.noSalt = new Geo().build(); this.raw = new Shards(320, tex => new Material('handshards', HELD, { vert: HOLD, defines: { KEEP_LOCAL: true }, noEnv: true, alphaTest: true, twoSided: true, uniforms: { uMelt: 0, uTint: 0.6, uXf: tex, uPath: f.path, uCen: [0, 0, 1, 0] } })); this.solid = false; this.halves = [new Half(this, 0), new Half(this, 1)]; this.strings = new Strings(owner); this.model = m4.id(); this.open = 0; this.apart = false; this.visible(false);
   }
   half(k) { return this.halves[k]; }
-  visible(on) { this.shown = on; for (const h of this.halves) { h.item.visible = on; h.salt.visible = on && h.salt.mesh.count > 0; } this.strings.visible(on); }
+  visible(on) { this.shown = on; for (const h of this.halves) { h.item.visible = on; h.salt.visible = on && h.salt.mesh.count > 0; h.raw.visible = on && this.solid; } this.strings.visible(on); }
   /** How much of the bite is there, 0..1, on the half that was eaten (hero.eaten). It is repainted as it moves. */
   get bite() { return this._bite; }
   set bite(v) { v = clamp(v, 0, 1); if (Math.abs(v - this._bite) < 1e-4 && this._painted) return; const was = this._bite; this._bite = v; for (const h of this.halves) h.bite = h.k === this.eaten ? v : 0; if (this.flakes && (was > 0.5) !== (v > 0.5)) this._salt(this.flakes, this.i); if (v > 0 && this._src && Math.abs(v - (this._biteAt ?? 9)) > (v === 1 ? 1e-3 : 0.04)) this._paint(); }
@@ -146,7 +160,7 @@ export class HeroCookie {
     const lump = food.lumps[i], b = food.batch, sim = food.sim; this.i = i; this.lump = lump; this.held = 0; this.eaten = 1; this._bite = 0; for (const h of this.halves) h.bite = 0; this.strings.clear(); food.skin.updateDistance(); sim.drawChunks();
     const first = this._first(sim, i), n = (lump.chunks || []).length, pos = readPixels(sim.cp.fa, 0, 0, sim.maxChunks, 1), C = []; for (let j = 0; j < n; j++) { const o = (first + j) * 4, c = lump.chunks[j]; C.push({ j, x: pos[o] - lump.x, z: pos[o + 1] - lump.z, size: c.size, lead: !!c.lead, melt: pos[o + 3] - 1 }); }
     this._plan(C, lump); const shellIn = b.shell ? b.seed % Math.max(1, food.lumps.length) : -1; const R = rng((lump.seed * 977 + b.seed) | 0); this.shell = shellIn === i ? [lump.look.radius * R.range(-0.35, 0.35), 0.62, 1] : [0, 0, 0]; this.batch = b;
-    this.source({ sim, skin: food.skin, twin: lump.twin, lump, ball: i, food }); this.info = this.face.read(); this.flakes = b.salt || []; this._salt(this.flakes, i); return this;
+    const P = this.raw; P.clear(); P.add(food._ball(lump), 0, 0, 0); for (const h of this.halves) h.raw.mesh = P.item.mesh; P.mat.uniforms.uTint = food.shards.mat.uniforms.uTint; this.source({ sim, skin: food.skin, twin: lump.twin, lump, ball: i, food, shards: food.shards.list.filter(s => s.lump === i) }); this.info = this.face.read(); this.flakes = b.salt || []; this._salt(this.flakes, i); return this;
   }
   /** First chunk of a ball in a simulation's table. */
   _first(sim, ball) { for (let k = 0; k < sim.nChunks; k++) if (sim.chunkData[k * 20 + 2] === ball) return k; return 0; }
@@ -159,17 +173,18 @@ export class HeroCookie {
   }
   /**
    * Show this cookie in the state some simulation is in. sim: a TraySim, skin: its DoughSkin, twin: a CookieTwin at the same second (for the numbers that are not in
-   * a texture), lump: its description ({x, z, seed, chunks}), ball: its number in that simulation (default: 0, or the lump's own number on the tray).
+   * a texture), shards: [{r, m, H}, ...] where its pieces have got to and how far they have melted, lump: its description ({x, z, seed, chunks}), ball: its number in that simulation (default: 0, or the lump's own number on the tray).
    * All passes, no reading back. opts: fresh (false: the distance field is already up to date).
    */
-  source({ sim, skin, twin, lump = this.lump, ball = 0, fresh = true, food = null }) {
+  source({ sim, skin, twin, lump = this.lump, ball = 0, fresh = true, food = null, shards = [] }) {
+    const P = this.raw; P.list.forEach((s, i) => { const f = shards[i]; if (f) { s.r = f.r; s.m = f.m; s.H = f.H; } else s.m = 1; }); P.write(); this.solid = P.list.some(s => s.m < 1); for (const h of this.halves) h.raw.visible = this.solid && h.item.visible; P.mat.uniforms.uCen = [0, 0, Math.cos(this.angle), Math.sin(this.angle)];
     const look = twin.look(), tab = sim.lumpTab, o4 = ((ball + 1) & 31) * 4, cx = food ? lump.x : tab[o4], cz = food ? lump.z : tab[o4 + 1]; let R = look.radius; const T = twin.T[0], N = twin.N; let mh = 0; for (let i = 0; i < N; i++) mh = Math.max(mh, twin.h[i] * (1 + twin.g[i]));
     this.R = R + 0.12; this.top = mh; this.T = T; this.look = look; this.twin = twin; const w = R * 2 * 1.14 + 0.7; if (fresh && !food) { skin.updateDistance(); sim.drawChunks(); }
     // only this cookie: whatever grew into it stays on the tray
     const keep = tab.slice(); for (let k = 0; k < 32; k++) if (k * 4 !== o4) tab[k * 4 + 2] = -1000; if (lump.gone && lump._z !== undefined && food) tab[o4 + 2] = lump._z; const lumpN = [cx, cz, tab[o4 + 2], tab[o4 + 3]]; skin.paint(this.maps, [cx, cz, w, w]); tab.set(keep);
-    const raw = 1 - smooth(31, 37, T), melted = twin.sk ? smooth(0.02, 0.2, twin.sk[Math.floor(N * 0.3)]) : 1, solid = raw * (1 - melted); this.liquid = smooth(31, 38, T); const first = this._first(sim, ball);
-    this._src = { sim, skin, maps: this.maps, cen: [cx, cz, Math.cos(this.angle), Math.sin(this.angle)], half: this.R + 0.25, y0: -0.10, y1: mh * 1.12 + 0.32 + 0.8 * solid, seed: (lump.seed * 1.7) % 37, first, count: (lump.chunks || []).length, thru: this.cutThrough.map(t => [first + t.j, t.w, t.reach, t.off]), loose: 1 - this.liquid, liquid: this.liquid, cool: skin.cool, lumpN, shell: [...this.shell, 0], arc: null };
-    const U = this.mat.uniforms; U.uCen = this._src.cen; U.uReg = [cx, cz, w, w]; U.uShardK = solid; U.uCool = 1 - this.liquid; U.uCrag = lerp(0.30, 0.09, smooth(120, 420, twin.time)) * lerp(1, 0.45, skin.look.over || 0); const ri = clamp(Math.floor(0.92 * R / twin.dr), 0, N - 1); U.uUnder = [twin.bb[0], twin.bb[ri], skin.look.tint, (lump.seed % 11)];
+    const U = this.mat.uniforms; this.liquid = smooth(31, 38, T); const first = this._first(sim, ball);
+    this._src = { sim, skin, maps: this.maps, cen: [cx, cz, Math.cos(this.angle), Math.sin(this.angle)], half: this.R + 0.25, y0: -0.10, y1: mh * 1.12 + 0.32, seed: (lump.seed * 1.7) % 37, first, count: (lump.chunks || []).length, thru: this.cutThrough.map(t => [first + t.j, t.w, t.reach, t.off]), loose: 1 - this.liquid, liquid: this.liquid, cool: skin.cool, lumpN, shell: [...this.shell, 0], arc: null, xf: this.solid ? P.tex : null };
+    U.uCen = this._src.cen; U.uReg = [cx, cz, w, w]; U.uCool = 1 - smooth(31, 38, Math.max(T, twin.Ts[Math.floor(N * 0.12)])); U.uCrag = lerp(0.30, 0.09, smooth(120, 420, twin.time)) * lerp(1, 0.45, skin.look.over || 0); const ri = clamp(Math.floor(0.92 * R / twin.dr), 0, N - 1); U.uUnder = [twin.bb[0], twin.bb[ri], skin.look.tint, (lump.seed % 11)];
     this.dry = u => twin.at(u).dry; this._paint(); this._fit();
   }
   /** Where the teeth went in: near rim, a little into the half. [x, z, radius, side, way it faces] in the cookie's frame. */

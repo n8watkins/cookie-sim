@@ -40,20 +40,21 @@ void main(){ float z=(uv.x*2.0-1.0)*uFace.x,y=mix(uFace.y,uFace.z,uv.y); float s
 // off: how far this piece reaches across the cut (it came out whole on one side and left its hole in the other), melted, which one
 const CHIP_VS = `
 ${CUT}
-uniform sampler2D uP,uT,uS; uniform vec2 uSize; uniform int uFirst; flat out vec4 vA,vB; flat out int vId; out vec2 uv;
+uniform sampler2D uP,uT,uS; uniform vec2 uSize; uniform int uFirst; uniform sampler2D uXf; uniform float uRaw; flat out vec4 vA,vB,vX,vQ; flat out int vId; out vec2 uv;
 void main(){ int id=uFirst+gl_InstanceID; vId=id; vec4 p=texelFetch(uP,ivec2(id,0),0),t=texelFetch(uT,ivec2(0,id),0),s=texelFetch(uT,ivec2(1,id),0); vec2 c=vec2(float(gl_VertexID&1),float(gl_VertexID>>1));
   vec4 sh=textureLod(uS,p.xy/uSize+0.5,0.0); float H=sh.x*sh.y; float top=max(min(t.x*H+s.y*0.5,H+s.y*0.42),s.y*0.75); vec2 l=toHand(p.xy); vA=vec4(l,top-s.y*0.5,s.y); vB=vec4(s.x,p.z,p.w-1.0,t.y);
-  vec2 r=vec2(s.x+0.45,s.y*0.5+0.40); vec2 a=(vec2(l.y,vA.z)-r-vec2(-uFace.x,uFace.y))/vec2(2.0*uFace.x,uFace.z-uFace.y),b=(vec2(l.y,vA.z)+r-vec2(-uFace.x,uFace.y))/vec2(2.0*uFace.x,uFace.z-uFace.y); if(uArc.w>0.5){ a=vec2(0); b=vec2(1); } else { a=clamp(a,0.0,1.0); b=clamp(b,0.0,1.0); }
+  // a piece that is still solid stands where its shard stands (world/food.js), however it leans
+  vX=vec4(0); vQ=vec4(0,0,0,1); vec2 r=vec2(s.x+0.45,s.y*0.5+0.40); if(uRaw>0.5){ vX=texelFetch(uXf,ivec2(0,gl_InstanceID),0); if(vX.w>0.0){ vQ=texelFetch(uXf,ivec2(1,gl_InstanceID),0); l=vec2(uCen.z*vX.x-uCen.w*vX.z,uCen.w*vX.x+uCen.z*vX.z); vA=vec4(l,vX.y,s.y); r=vec2(length(vec2(s.x,s.y*0.5))+0.42); } } vec2 a=(vec2(l.y,vA.z)-r-vec2(-uFace.x,uFace.y))/vec2(2.0*uFace.x,uFace.z-uFace.y),b=(vec2(l.y,vA.z)+r-vec2(-uFace.x,uFace.y))/vec2(2.0*uFace.x,uFace.z-uFace.y); if(uArc.w>0.5){ a=vec2(0); b=vec2(1); } else { a=clamp(a,0.0,1.0); b=clamp(b,0.0,1.0); }
   uv=mix(a,b,c); gl_Position=p.w<0.5||s.x<=0.0?vec4(9,9,9,1):vec4(uv*2.0-1.0,0.0,1.0); }`;
 const CHIP_FS = `
 ${CUT}
-uniform sampler2D uT; uniform float uLoose; flat in vec4 vA,vB; flat in int vId; in vec2 uv; out vec4 o;
+uniform sampler2D uT; uniform float uLoose; flat in vec4 vA,vB,vX,vQ; flat in int vId; in vec2 uv; out vec4 o;
 void main(){ vec2 q=cutAt(uv); float y=yAt(uv); vec2 h=q-vA.xy; vec2 dir=uArc.w>0.5?normalize(uArc.xy-q):vec2(1,0);
-  float a=vB.y,c=cos(a),s=sin(a); vec2 pt=vec2(uCen.z*h.x+uCen.w*h.y,-uCen.w*h.x+uCen.z*h.y),dt=vec2(uCen.z*dir.x+uCen.w*dir.y,-uCen.w*dir.x+uCen.z*dir.y); vec2 p=vec2(c*pt.x+s*pt.y,-s*pt.x+c*pt.y),e=vec2(c*dt.x+s*dt.y,-s*dt.x+c*dt.y);
+  float a=vB.y,c=cos(a),s=sin(a); vec2 pt=vec2(uCen.z*h.x+uCen.w*h.y,-uCen.w*h.x+uCen.z*h.y),dt=vec2(uCen.z*dir.x+uCen.w*dir.y,-uCen.w*dir.x+uCen.z*dir.y); vec2 p=vec2(c*pt.x+s*pt.y,-s*pt.x+c*pt.y),e=vec2(c*dt.x+s*dt.y,-s*dt.x+c*dt.y); float ly=y-vA.z; bool raw=vX.w>0.0; if(raw){ vec3 g=vec3(pt.x,ly,pt.y)/vX.w; g+=2.0*cross(-vQ.xyz,cross(-vQ.xyz,g)+vQ.w*g); p=g.xz; ly=g.y; }
   float d=-9.0,t1=9.0,t0=-9.0; for(int k=0;k<3;k++){ vec4 g=texelFetch(uT,ivec2(2+k,vId),0); for(int j=0;j<2;j++){ vec2 pl=j==0?g.xy:g.zw,n=vec2(cos(pl.x),sin(pl.x)); float v=dot(p,n)-pl.y,m=dot(e,n); d=max(d,v); if(m>1e-3) t1=min(t1,-v/m); else if(m<-1e-3) t0=max(t0,-v/m); } }
-  float melt=clamp(vB.z,0.0,1.0),r=mix(0.05,vA.w*0.42,melt); float dy=abs(y-vA.z)-vA.w*0.5*mix(1.0,0.92,melt); vec2 w=vec2(d,dy)+r; float D=length(max(w,0.0))+min(max(w.x,w.y),0.0)-r;
+  float melt=clamp(vB.z,0.0,1.0),r=mix(0.05,vA.w*0.42,melt); float dy=abs(ly)-vA.w*0.5*mix(1.0,0.92,melt); vec2 w=vec2(d,dy)+r; float D=length(max(w,0.0))+min(max(w.x,w.y),0.0)-r;
   // a piece the crack only just touches comes out whole; one it hits square snaps
-  float right=t1+t0>0.0?1.0:-1.0; float mid=abs(t1+t0)*0.5,half_=max((t1-t0)*0.5,1e-3); float whole=smoothstep(0.30,0.62,mid/half_)*uLoose*step(uArc.w,0.5); float off=clamp((right>0.0?-t0:-t1)*whole,-0.75,0.75);
+  float right=t1+t0>0.0?1.0:-1.0; float mid=abs(t1+t0)*0.5,half_=max((t1-t0)*0.5,1e-3); float whole=smoothstep(0.30,0.62,mid/half_)*uLoose*step(uArc.w,0.5)*(raw?0.0:1.0); float off=clamp((right>0.0?-t0:-t1)*whole,-0.75,0.75);
   if(D>0.42) discard; o=vec4(D,off,melt,float(vId)+0.5); gl_FragDepth=clamp(D*0.5+0.5,0.0,1.0); }`;
 
 const FACE_FS = `
@@ -70,8 +71,8 @@ vec4 bic(sampler2D t,vec2 u){ vec2 p=u/uSimPx-0.5; vec2 i=floor(p),f=p-i; vec2 w
 void main(){
   vec2 l=cutAt(uv); float y=yAt(uv),s=(uv.x*2.0-1.0)*uFace.x,side=uFace.w+step(0.5,uArc.w)*3.0; vec2 p=toTray(l),u=p/uSize+0.5; float tx=uHeat.z;
   float H=max(textureLod(uTopH,(p-uRegion.xy)/uRegion.zw+0.5,0.0).r,0.02); vec4 b=bic(uB,u),c=bic(uC,u),sh=bic(uS,u),m=textureLod(uM,u,0.0); float d2e=max(bic(uDist,u).x,0.0);
-  float T=b.x,st=S01(b.z),dry=S01(b.w),sk=S01(sh.w); float Hs=max(sh.x*sh.y,0.12),v=S01(y/max(mix(H,Hs,0.6),0.1)); float everHot=max(max(SS(29.0,44.0,b.y),SS(0.02,0.25,sk)),SS(0.0,0.045,sh.z)),raw=1.0-everHot;
-  vec2 along=normalize(vec2(uCen.w,uCen.z)); vec2 q=vec2(s-0.22*dot(m.zw,along),v*1.15)+vec2(uSkin.w*3.0+uLumpN.z,uLumpN.w); vec2 pr=q+vec2(side*7.3,0.0); // q: the same dough on both faces. pr: torn differently on each
+  float T=b.x,st=S01(b.z),dry=S01(b.w),sk=S01(sh.w); float Hs=max(sh.x*sh.y,0.12),Hm=max(mix(H,Hs,0.6),0.1),v=S01(y/Hm); float everHot=max(max(SS(29.0,44.0,b.y),SS(0.02,0.25,sk)),SS(0.0,0.045,sh.z)),raw=1.0-everHot;
+  vec2 along=normalize(vec2(uCen.w,uCen.z)); vec2 q=vec2(s-0.22*dot(m.zw,along),v*1.15*max(1.0,Hm/1.2))+vec2(uSkin.w*3.0+uLumpN.z,uLumpN.w); vec2 pr=q+vec2(side*7.3,0.0); // q: the same dough on both faces, in cm while it is a lump and squeezed with it once it lies lower. pr: torn differently on each
   float n0=N3(vec3(q*0.16,0.2)).r-0.5,n1=N3(vec3(q*0.42,0.6)).r-0.5;
   // ------------------------------------------------ how it is built, from the outside in
   float cooked=SS(0.25,0.85,st); float dv=(v-0.40)/0.60; float dryAt=dry+0.17*dv*dv*dv*dv+0.05*dv*dv+(n0*0.13+n1*0.05); float wet=max(1.0-SS(0.475,0.625,dryAt),1.0-cooked); float heart=wet*cooked; wet*=mix(0.75,1.0,cooked);
@@ -102,14 +103,13 @@ void main(){
   float kT=SS(0.010,-0.010,dT-crustT)*S01(sk*1.6); vec3 ct=doughLab(bn*1.15+0.20*S01(dry*1.4),tint); lab=mix(lab,ct,kT*cooked); h=mix(h,-0.030+tear*0.09+(w2.r-0.5)*0.05,kT*0.75*cooked); rough=mix(rough,0.62,kT); coat*=1.0-kT;
   // ------------------------------------------------ chocolate
   vec4 ch=textureLod(uChip,uv,0.0); { float dp=pow(SS(-0.05,0.50,gn2(vec2(s*0.95+uLumpN.z*0.3+side*5.0,2.0))),2.0)*0.40*uHeat.y; vec4 c2=textureLod(uChip,uv+vec2(0.0,dp/(uFace.z-uFace.y)),0.0); if(c2.a>0.0&&abs(c2.g)<0.05&&dp>0.0){ float a=c2.r+dp*0.10,b=ch.a>0.0?ch.r:9.0; float k=S01(0.5+0.5*(b-a)/0.07); if(ch.a<=0.0) ch=vec4(a,c2.gba); else ch.r=mix(b,a,k)-0.07*k*(1.0-k)*SS(0.0,0.10,dp); } } // what is liquid runs down a little way
-  if(y>H+0.01&&uHeat.y<0.5&&ch.r>-0.01) ch=vec4(H-y-0.02,0.0,0.0,1.0); // above the dough there is only the raw piece that stuck out of it
   float has=step(0.0005,ch.a),mt=ch.b,liq=uHeat.y*mt; float sd=has>0.5?ch.r+(gn2(q*3.3+2.0)*0.035+gn2(q*8.0)*0.014)*mt*(1.0-0.5*liq):1.0; float ink=SS(0.014,-0.014,sd-0.030*liq),deep=S01(-sd/0.24),dome=1.0-exp(min(sd,0.0)/0.085);
   float off=ch.g*ink*-uFace.w; // proud on the half it stayed in, a hole in the other
   float smear=exp(-max(sd,0.0)*mix(16.0,9.0,liq))*mt*has*(1.0-ink); lab=mix(lab,vec3(30.0,13.0,17.0),max(smear*(0.30+0.45*liq),0.92*exp(-pow(max(sd-0.02,0.0)/0.055,2.0))*mt*has*(1.0-ink))); lab=mix(lab,vec3(lab.x-7.0,lab.y,lab.z*0.72),exp(-max(sd,0.0)*7.0)*has*(1.0-ink)*0.75*everHot);
   float streak=SS(0.10,0.34,gn2(pr*vec2(2.0,3.4)+wob*3.0+71.0)+0.55*exp(-max(sd,0.0)*3.2)-0.36)*liq*has*(1.0-ink); lab=mix(lab,vec3(28.0,14.0,18.0),streak*0.8); rough=mix(rough,0.30,max(streak,smear*liq)); coat=max(coat,streak*0.6);
   vec3 alb=lab2lin(lab);
   vec4 f0=N3(vec3(pr*0.9,0.45)),f1=N3(vec3(pr*2.6,0.25)); float snap=(f0.r-0.5)*0.085+(0.5-f0.b)*0.05+(f1.r-0.5)*0.030+(N3(vec3(pr*5.0,0.5)).r-0.5)*0.014; float solidH=-0.030+snap+0.012*SS(0.05,0.0,-sd); float low=S01(0.5-(y-(crustB+0.3*Hs))*0.9);
-  float bulge=(0.015+0.165*dome)*(0.70+0.45*low)+gn2(pr*1.8+6.0)*0.020*deep; float hc=mix(solidH,bulge,liq); vec3 cs=mix(vec3(0.074,0.036,0.0215),vec3(0.115,0.066,0.044),SS(0.50,0.78,f1.r+0.4*(f0.g-0.5))*0.55); cs*=0.80+0.5*f0.r; vec3 cAlb=mix(cs,vec3(0.036,0.0140,0.0075),liq); float cR=mix(0.52+0.22*(f1.g-0.5),0.13,liq);
+  float bulge=(0.015+0.165*dome)*(0.70+0.45*low)+gn2(pr*1.8+6.0)*0.020*deep; float hc=mix(solidH,bulge,liq); vec3 cs=mix(vec3(0.066,0.030,0.0175),vec3(0.115,0.066,0.044),SS(0.50,0.78,f1.r+0.4*(f0.g-0.5))*0.45); cs*=0.80+0.5*f0.r; vec3 cAlb=mix(cs,vec3(0.036,0.0140,0.0075),liq); float cR=mix(0.52+0.22*(f1.g-0.5),0.13,liq);
   float hole2=SS(0.0,0.25,abs(off))*step(0.0,-off); // the socket a piece came out of is bare crumb, stained brown
   float wh=ink*(1.0-hole2); h=mix(h,hc,wh)+off*(off>0.0?1.0:0.92); alb=mix(alb,cAlb,wh); alb=mix(alb,alb*vec3(0.60,0.48,0.42),ink*hole2*0.8*everHot); rough=mix(rough,cR,wh); h-=exp(-pow(sd/0.022,2.0))*0.030*has*(1.0-liq);  coat*=1.0-wh;
   // ------------------------------------------------ a chip of shell, in the one cookie that got it
@@ -140,10 +140,10 @@ export class BreakFace {
   }
   _row(prog, f, r, U) { bindFbo(f); gl.viewport(0, r * this.rh, this.w, this.rh); gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND); prog.use().set(U); gl.bindVertexArray(emptyVAO()); gl.drawArrays(gl.TRIANGLES, 0, 3); }
   _whole(prog, f, U) { bindFbo(f); gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND); prog.use().set(U); gl.bindVertexArray(emptyVAO()); gl.drawArrays(gl.TRIANGLES, 0, 3); }
-  _chips(f, sim, o, U) { bindFbo(f); gl.clearBufferfv(gl.COLOR, 0, [0.42, 0, 0, 0]); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); if (!o.count) return; gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND); this.p.chip.use().set({ ...U, uP: sim.cp.read[0], uT: sim.chunkTab, uS: sim.S, uSize: [TRAY_W, TRAY_D], uFirst: o.first, uLoose: o.loose }); gl.bindVertexArray(emptyVAO()); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, o.count); gl.disable(gl.DEPTH_TEST); }
+  _chips(f, sim, o, U) { bindFbo(f); gl.clearBufferfv(gl.COLOR, 0, [0.42, 0, 0, 0]); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); if (!o.count) return; gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND); this.p.chip.use().set({ ...U, uP: sim.cp.read[0], uT: sim.chunkTab, uS: sim.S, uSize: [TRAY_W, TRAY_D], uFirst: o.first, uLoose: o.loose, uRaw: o.xf ? 1 : 0, uXf: o.xf || sim.cp.read[0] }); gl.bindVertexArray(emptyVAO()); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, o.count); gl.disable(gl.DEPTH_TEST); }
   /**
    * o: {sim, skin, maps (the painted outside), cen: [x, z, cos, sin], half (cm), y0, y1, seed, thru: [[chunk, weight, reach, off], ...], first, count (this cookie's
-   * chunks in the simulation), loose 0..1 (do whole pieces come out), liquid 0..1, cool 0..1, lumpN, shell: [z, y, on], arc: [x, z, r, side, way it faces] or null}
+   * chunks in the simulation), xf (the transforms of the shards that are still solid, or null), loose 0..1 (do whole pieces come out), liquid 0..1, cool 0..1, lumpN, shell: [z, y, on], arc: [x, z, r, side, way it faces] or null}
    */
   paint(o) {
     const { sim, skin, maps } = o, k = skin.look; this.thru.fill(0); o.thru.slice(0, THRU).forEach((t, i) => this.thru.set(t, i * 4)); const F = s => [o.half, o.y0, o.y1, s];
