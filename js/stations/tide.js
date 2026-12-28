@@ -73,6 +73,7 @@ function whiskGeo() { const wires = new Geo(); for (let k = 0; k < 4; k++) { con
 
 export class Tide extends Station {
   build() {
+    this.grab = { pos: [BOWL[0], 5, BOWL[2]], r: 12 };
     const g = this.g; this.about = 'A bowl of brown sugar, and the pan of browned butter over it. Drag left or down to pour.'; this.wet = new Wet(g); this.handle = () => this.mode === 'egg' ? this.eggP : this.mode === 'whisk' ? [this.tip[0], this.wet.level + 0.2, this.tip[2]] : g.pan.lip();
     this.butter = new Stream(this, 'butterfall', [0.3, 1, 3], [1.0, 0, 0, 0], 12); this.white = new Stream(this, 'eggfall', [0.10, 0.12, 0.26], [0.12, 0.03, 0, 0], 13);
     this.shellMat = new Material('eggshell', SHELL, { uniforms: { uHit: [0, 0, 0, 0], uSide: 0 } }); this.halves = [-1, 1].map(k => this.add(new Item(eggHalf(k).build(), this.shellMat, { name: 'shell' + k, visible: false, env: false }))); const yg = new Geo(), sg = 44, rg = 26; for (let j = 0; j <= rg; j++) for (let i = 0; i <= sg; i++) { const t = j / rg * Math.PI, a = i / sg * 6.28318, n = [Math.sin(t) * Math.cos(a), Math.cos(t), Math.sin(t) * Math.sin(a)]; yg.vert(v3.mul(n, YOLK), n, [i / sg, j / rg]); } for (let j = 0; j < rg; j++) for (let i = 0; i < sg; i++) { const a = j * (sg + 1) + i; yg.quad(a, a + 1, a + sg + 2, a + sg + 1); }
