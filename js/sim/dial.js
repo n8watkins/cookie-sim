@@ -7,7 +7,7 @@
 import { gl, tex2D, fbo, fullProgram, bindFbo, emptyVAO, caps } from '../core/gl.js';
 import { TraySim, TRAY_W, TRAY_D } from './tray.js';
 import { DoughSkin } from './doughskin.js';
-import { CookieTwin, Oven } from './dough.js';
+import { CookieTwin, Oven, D } from './dough.js';
 import { ovenFor } from '../game/batch.js';
 import { shardOf, rideOn } from '../world/food.js';
 import { clamp, lerp, smooth } from '../core/mathx.js';
@@ -34,8 +34,8 @@ const ROW = `uniform sampler2D uP; out vec4 o; void main(){ o=texelFetch(uP,ivec
 const ROWS = `uniform sampler2D uP; uniform vec3 uR; out vec4 o; void main(){ int x=int(gl_FragCoord.x); vec4 a=texelFetch(uP,ivec2(x,int(uR.x)),0),b=texelFetch(uP,ivec2(x,int(uR.y)),0); o=a.w<0.5||b.w<0.5?a:mix(a,b,uR.z); }`;
 
 const FIELDS = ['h', 'g', 'T', 'Ts', 'st', 'dry', 'sk', 'bt', 'bb'];
-/** How runny the dough is at most, with room for lumps that are ahead of this one. */
-const runny = t => { let k = 0; for (let i = 0; i < t.N; i++) k = Math.max(k, t.m[i] * t.h[i] * t.h[i] * t.h[i]); return k * 4 + 2e-4; };
+/** How runny the dough is at most as the next step begins (its t.m is a step old, and on a hot tray that is long ago), with room for lumps that are ahead of this one. */
+const runny = t => { let k = 0; for (let i = 0; i < t.N; i++) { const s = 1 - t.st[i]; k = Math.max(k, t.f.mk * D.M * smooth(D.Tm0, D.Tm1, t.T[i]) * Math.exp(D.thin * (clamp(t.T[i], 30, 90) - 40)) * s * s * s * t.h[i] ** 3); } return k * 4 + 2e-4; };
 const keepTwin = t => { const o = Object.create(CookieTwin.prototype); Object.assign(o, { N: t.N, dr: t.dr, f: t.f, time: t.time, boil: t.boil, boilPeak: t.boilPeak }); for (const k of FIELDS) o[k] = t[k].slice(); o.R = rimOf(t); return o; };
 /** The rim to a fraction of a cell. */
 function rimOf(t) { let k = 0; for (let i = 0; i < t.N; i++) if (t.h[i] > 0.05) k = i + 1; if (!k) return t.dr; const a = t.h[k - 1], b = k < t.N ? t.h[k] : 0; return (k - 0.5 + clamp((a - 0.05) / Math.max(a - b, 1e-4))) * t.dr; }
@@ -56,7 +56,7 @@ export class TimeDial {
     this._make(); const F = this.g.food, l = this.lump = F.lumps[i]; this.ball = i; this.batch = batch; this.shown = this.shownAll = -1; this.done = -1; this.ready = 0;
     // the history, in steps: what stood in the oven up to the last moment it was hot, and what it stood in afterwards
     let last = -1; F.log.forEach((e, k) => { if (!e[3]) last = k; }); const join = (L, want) => { const o = []; let a = null; for (const [dt, air, tray, c] of L) { if (a && a[0] + dt <= want + 1e-6 && a[3] === c) { const n = a[0] + dt; a[1] = (a[1] * a[0] + air * dt) / n; a[2] = (a[2] * a[0] + tray * dt) / n; a[0] = n; } else o.push(a = [dt, air, tray, c]); } return o; };
-    const S = this.rough ? 5 : STEP, past = join(F.log.slice(0, last + 1), S), rest = join(F.log.slice(last + 1), this.rough ? 6 : 3); this.pulled = past.reduce((s, e) => s + e[0], 0); const end = past[past.length - 1] || [0, 180, 24, 0]; const o = new Oven(ovenFor(batch.fire)); o.inside = true; o.cav = o.set; o.air = o.set; o.tray = end[2]; this.rest = rest;
+    const S = this.rough ? 5 : STEP, past = join(F.log.slice(0, last + 1), S), rest = join(F.log.slice(last + 1), this.rough ? 12 : 3); this.pulled = past.reduce((s, e) => s + e[0], 0); const end = past[past.length - 1] || [0, 180, 24, 0]; const o = new Oven(ovenFor(batch.fire)); o.inside = true; o.cav = o.set; o.air = o.set; o.tray = end[2]; this.rest = rest;
     // a cookie of numbers goes first, to find out when there is nothing left to burn
     const k = (this.g.hotK ?? 1) * F.oven.hotAt(l.x / (TRAY_W / 2), l.z / (TRAY_D / 2)), twin = () => { const t = new CookieTwin(l.r, l.h, F.f), T = l.T ?? F.f.T0; for (let j = 0; j < t.N; j++) if (t.h[j] > 0) t.T[j] = t.Ts[j] = T; return t; }; const t = twin(), hist = past.slice(); this.boil = []; let time = 0, n = 0, peak = 1e-6; const lookT = [];
     while (time < 3600) { let e = hist[n]; if (!e) { o.step(S); hist.push(e = [S, o.air, o.tray, 0]); } t.step(e[0], e[1] + k, e[2] + k * 0.6, !!e[3]); time += e[0]; n++; const q = t.look(); peak = Math.max(peak, q.boil); this.boil.push([time, q.boil]); lookT.push([time, q]); if (time > this.pulled * 1.12 + 60 && q.midBrown > 2.4 && q.rimBrown > 3.4) break; } this.end = time; hist.length = n; for (const b of this.boil) b[1] /= peak;
