@@ -7,8 +7,9 @@
 import { gl, tex2D, fbo, fullProgram, bindFbo, emptyVAO, caps } from '../core/gl.js';
 import { TraySim, TRAY_W, TRAY_D } from './tray.js';
 import { DoughSkin } from './doughskin.js';
-import { CookieTwin, Oven } from './dough.js';
+import { CookieTwin, Oven, D } from './dough.js';
 import { ovenFor } from '../game/batch.js';
+import { shardOf, rideOn } from '../world/food.js';
 import { clamp, lerp, smooth } from '../core/mathx.js';
 
 const STEP = 2, P = 112, TW = 128, TH = 96;                          // oven seconds a step, cells in the patch round the cookie, cells of the small tray
@@ -33,8 +34,8 @@ const ROW = `uniform sampler2D uP; out vec4 o; void main(){ o=texelFetch(uP,ivec
 const ROWS = `uniform sampler2D uP; uniform vec3 uR; out vec4 o; void main(){ int x=int(gl_FragCoord.x); vec4 a=texelFetch(uP,ivec2(x,int(uR.x)),0),b=texelFetch(uP,ivec2(x,int(uR.y)),0); o=a.w<0.5||b.w<0.5?a:mix(a,b,uR.z); }`;
 
 const FIELDS = ['h', 'g', 'T', 'Ts', 'st', 'dry', 'sk', 'bt', 'bb'];
-/** How runny the dough is at most, with room for lumps that are ahead of this one. */
-const runny = t => { let k = 0; for (let i = 0; i < t.N; i++) k = Math.max(k, t.m[i] * t.h[i] * t.h[i] * t.h[i]); return k * 4 + 2e-4; };
+/** How runny the dough is at most as the next step begins (its t.m is a step old, and on a hot tray that is long ago), with room for lumps that are ahead of this one. */
+const runny = t => { let k = 0; for (let i = 0; i < t.N; i++) { const s = 1 - t.st[i]; k = Math.max(k, t.f.mk * D.M * smooth(D.Tm0, D.Tm1, t.T[i]) * Math.exp(D.thin * (clamp(t.T[i], 30, 90) - 40)) * s * s * s * t.h[i] ** 3); } return k * 4 + 2e-4; };
 const keepTwin = t => { const o = Object.create(CookieTwin.prototype); Object.assign(o, { N: t.N, dr: t.dr, f: t.f, time: t.time, boil: t.boil, boilPeak: t.boilPeak }); for (const k of FIELDS) o[k] = t[k].slice(); o.R = rimOf(t); return o; };
 /** The rim to a fraction of a cell. */
 function rimOf(t) { let k = 0; for (let i = 0; i < t.N; i++) if (t.h[i] > 0.05) k = i + 1; if (!k) return t.dr; const a = t.h[k - 1], b = k < t.N ? t.h[k] : 0; return (k - 0.5 + clamp((a - 0.05) / Math.max(a - b, 1e-4))) * t.dr; }
@@ -61,7 +62,7 @@ export class TimeDial {
     while (time < 3600) { let e = hist[n]; if (!e) { o.step(S); hist.push(e = [S, o.air, o.tray, 0]); } t.step(e[0], e[1] + k, e[2] + k * 0.6, !!e[3]); time += e[0]; n++; const q = t.look(); peak = Math.max(peak, q.boil); this.boil.push([time, q.boil]); lookT.push([time, q]); if (time > this.pulled * 1.12 + 60 && q.midBrown > 2.4 && q.rimBrown > 3.4) break; } this.end = time; hist.length = n; for (const b of this.boil) b[1] /= peak;
     // where to stop: often where it changes fast, and exactly at the second they chose
     const fast = s => 1 + 1.6 * smooth(60, 130, s) * smooth(480, 330, s) + 0.9 * Math.exp(-Math.pow((s - this.pulled) / 110, 2)), W = [0]; for (let s = 0; s < time; s += 2) W.push(W[W.length - 1] + fast(s)); this.times = []; for (let j = 0; j < this.n; j++) { const w = W[W.length - 1] * j / (this.n - 1); let a = 0; while (a < W.length - 2 && W[a + 1] < w) a++; this.times.push((a + (w - W[a]) / Math.max(W[a + 1] - W[a], 1e-6)) * 2); } this.times[this.n - 1] = time;
-    let b = 1; for (let j = 1; j < this.n; j++) if (Math.abs(this.times[j] - this.pulled) < Math.abs(this.times[b] - this.pulled)) b = j; this.mine = b; this.times[b] = this.pulled; this.hist = hist; this.k = k; this.cold = []; this.warm = [];
+    let b = 1; for (let j = 1; j < this.n; j++) if (Math.abs(this.times[j] - this.pulled) < Math.abs(this.times[b] - this.pulled)) b = j; this.mine = b; this.times[b] = this.pulled; this.hist = hist; this.k = k; this.cold = []; this.warm = []; this.pieces = []; const ball = F._ball(l); this.fresh = ball.chunks.map(c => shardOf(ball, c, 0, 0, 0));
     this.org = [Math.round((l.x / TRAY_W + 0.5) * 256 - P / 2), Math.round((l.z / TRAY_D + 0.5) * 192 - P / 2)]; this.mid = [(l.x / TRAY_W + 0.5) * 256 - this.org[0], (l.z / TRAY_D + 0.5) * 192 - this.org[1]];
     for (const [s, skin] of [[this.hot], [this.cool], [this.show, this.skin], [this.small, this.skinS]]) { s.clip = null; s.reset(F.dough, batch.seed % 9973); for (const q of F.lumps) s.addBall(F._ball(q)); if (skin) { Object.assign(skin.look, F.skin.look); skin.bang = F.skin.bang; skin.cool = F.skin.cool; } } for (const f of this.show.F.ABCE) { bindFbo(f); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 1]); } this.show.i = { A: 0, B: 0, M: 0 }; this.small.i = { A: 0, B: 0, M: 0 };
     const x0 = Math.max(0, this.org[0]), y0 = Math.max(0, this.org[1]); this.clip = [x0, y0, Math.min(256, this.org[0] + P) - x0, Math.min(192, this.org[1] + P) - y0]; this.cool.clip = this.clip; this.job = this._work(twin()); return this;
@@ -71,12 +72,12 @@ export class TimeDial {
   }
   /** The whole job, in crumbs. Each yield says about how much one step cost (1 = the full tray, once). */
   *_work(t) {
-    const F = this.g.food, H = this.hot, C = this.cool, hot = F.oven.hot, hotK = this.g.hotK ?? 1; let time = 0, n = 0;
+    const F = this.g.food, H = this.hot, C = this.cool, hot = F.oven.hot, hotK = this.g.hotK ?? 1; let time = 0, n = 0; const S = this.fresh, note = L => L.map(({ r, m, H }) => ({ r, m, H }));
     for (let k = 0; k < this.n; k++) {
-      const to = this.times[k]; while (n < this.hist.length && time < to - 0.5) { const e = this.hist[n++]; H.kmax = time < 20 ? 1 : runny(t); H.step(e[0], { air: e[1], tray: e[2], cooling: !!e[3], hot, hotK }); t.step(e[0], e[1] + this.k, e[2] + this.k * 0.6, !!e[3]); time += e[0]; yield 1; } if (k !== this.mine) this.times[k] = time;
+      const to = this.times[k]; while (n < this.hist.length && time < to - 0.5) { const e = this.hist[n++]; H.kmax = time < 20 ? 1 : runny(t); H.step(e[0], { air: e[1], tray: e[2], cooling: !!e[3], hot, hotK }); t.step(e[0], e[1] + this.k, e[2] + this.k * 0.6, !!e[3]); for (const s of S) rideOn(s, t); time += e[0]; yield 1; } if (k !== this.mine) this.times[k] = time;
       this._keep(k, H, keepTwin(t), 1);
-      if (k === this.mine) this._keep(k, F.sim, keepTwin(this.lump.twin), 0); // not a copy: the very cookie
-      else { const c = keepTwin(t); for (const f of ['m', 'ty', 'q', 'disp', 'old', 'tmp', 'vc']) c[f] = new Float64Array(t.N); this._draw(this.p.copy, C.F.ABCE[0], 0, 0, 256, 192, { uA: H.A, uB: H.B, uC: H.C, uE: H.E, uOff: [0, 0] }); this._draw(this.p.copym, C.F.M[0], 0, 0, 256, 192, { uM: H.M, uOff: [0, 0] }); C.i = { A: 0, B: 0, M: 0 }; this._draw(this.p.row, C.cp.writeFbo, 0, 0, C.maxChunks, 1, { uP: H.cp.read[0] }); C.cp.swap(); for (const e of this.rest) { C.kmax = c.time === t.time ? 1 : runny(c); C.step(e[0], { air: e[1], tray: e[2], cooling: true, hot, hotK }); c.step(e[0], e[1] + this.k, e[2] + this.k * 0.6, true); yield 0.4; } this._keep(k, C, keepTwin(c), 0); }
+      if (k === this.mine) { this._keep(k, F.sim, keepTwin(this.lump.twin), 0); this.pieces[k] = note(F.shards.list.filter(s => s.lump === this.ball)); } // not a copy: the very cookie
+      else { const P = S.map(s => ({ ...s })), c = keepTwin(t); for (const f of ['m', 'ty', 'q', 'disp', 'old', 'tmp', 'vc']) c[f] = new Float64Array(t.N); this._draw(this.p.copy, C.F.ABCE[0], 0, 0, 256, 192, { uA: H.A, uB: H.B, uC: H.C, uE: H.E, uOff: [0, 0] }); this._draw(this.p.copym, C.F.M[0], 0, 0, 256, 192, { uM: H.M, uOff: [0, 0] }); C.i = { A: 0, B: 0, M: 0 }; this._draw(this.p.row, C.cp.writeFbo, 0, 0, C.maxChunks, 1, { uP: H.cp.read[0] }); C.cp.swap(); for (const e of this.rest) { C.kmax = c.time === t.time ? 1 : runny(c); C.step(e[0], { air: e[1], tray: e[2], cooling: true, hot, hotK }); c.step(e[0], e[1] + this.k, e[2] + this.k * 0.6, true); for (const s of P) rideOn(s, c); yield 0.4; } this.pieces[k] = note(P); this._keep(k, C, keepTwin(c), 0); }
       H.kmax = undefined; this.done = k; this.ready = (k + 1) / this.n; yield 0.2;
     }
   }
@@ -94,7 +95,7 @@ export class TimeDial {
   }
   /** The cookie as it would be had the door come down at second t. Give the answer to hero.source(). */
   at(t) {
-    const [a, b, f] = this._pair(t), A = this.cold[a], B = this.cold[b], T = this._twin(A, B, f); this._blend(this.show, this.one, this.chips[0], a, b, f, [A.R / T.R, B.R / T.R], this.mid, this.org); this.shown = t; return { sim: this.show, skin: this.skin, twin: T, lump: this.lump, ball: this.ball };
+    const [a, b, f] = this._pair(t), A = this.cold[a], B = this.cold[b], T = this._twin(A, B, f); this._blend(this.show, this.one, this.chips[0], a, b, f, [A.R / T.R, B.R / T.R], this.mid, this.org); this.shown = t; const p = this.pieces[a], q = this.pieces[b], shards = p.map((s, i) => q[i] ? { r: lerp(s.r, q[i].r, f), m: lerp(s.m, q[i].m, f), H: lerp(s.H, q[i].H, f) } : s); return { sim: this.show, skin: this.skin, twin: T, lump: this.lump, ball: this.ball, shards };
   }
   /** The whole tray as it stood in the oven at second t, painted into maps. Small and soft: it is only ever seen out of focus. */
   tray(t, maps) { const [a, b, f] = this._pair(t); this._blend(this.small, this.all, this.chips[1], a, b, f, [1, 1], [0, 0], [0, 0]); this.skinS.updateDistance(); this.small.drawChunks(); this.skinS.paint(maps); this.shownAll = t; const A = this.warm[a], B = this.warm[b]; return Math.max(A.h[0] * (1 + A.g[0]), B.h[0] * (1 + B.g[0])); }

@@ -18,7 +18,7 @@ export const FOOD_Y = 0.19;       // height of the paper's surface above the tra
 export const TICK = 0.5;          // oven seconds per physics tick
 
 /** Chocolate that has been through dough: a smear on the faces, and a rag of dough climbing up from where it goes in (uv.x: height above the dough, uv.y: above the middle of the piece, cm; the top half stays chocolate however deep it sits). */
-const STUCK = CHOCOLATE.replace('void surface(', 'void choc(') + `
+export const STUCK = CHOCOLATE.replace('void surface(', 'void choc(') + `
 #include <doughcolour>
 uniform float uTint,uOven;
 void surface(inout Surf s,in V v){ choc(s,v); vec3 q=v.O+v.aux.z*7.3; vec4 a=N3(q*0.36+0.2),b=N3(q*1.1+0.5); if(uOven>0.0){ s.rough=max(s.rough,mix(0.52,0.24,uMelt)); s.spec*=mix(0.6,1.0,uMelt); s.N=normalize(s.N+(vec3(N3(q*0.13).g,N3(q.yzx*0.13+0.4).g,N3(q.zxy*0.13+0.7).g)-0.5)*1.3*uMelt); s.Nd=normalize(mix(s.N,v.N,0.5)); } /* a flat face must not mirror the element like a sheet of paper: dull at first, then soft and wavy */
@@ -28,27 +28,34 @@ void surface(inout Surf s,in V v){ choc(s,v); vec3 q=v.O+v.aux.z*7.3; vec4 a=N3(
  * The solid shards sticking out of raw dough: one mesh, one transform per shard. They ride the dough down as it slumps, and as
  * each one melts it settles to exactly where the skin draws it, and the skin takes over.
  */
-class Shards {
-  constructor(max) {
+export const RIDE = `uniform sampler2D uXf; void ride(inout vec3 p,inout vec3 n){ int id=int(aAux.w+0.5); vec4 a=texelFetch(uXf,ivec2(0,id),0),q=texelFetch(uXf,ivec2(1,id),0),h=texelFetch(uXf,ivec2(2,id),0); p=qrot(q,p*a.w)+a.xyz; n=qrot(q,n); vUV=vec2(p.y-(h.x+h.y*dot(p.xz-a.xz,h.zw)),p.y-a.y); }`;
+/** One shard c of the lump b (as makeBall made it, standing at x, z): where it sticks out, and how far it has slid and melted so far. */
+export function shardOf(b, c, x, z, lump) {
+  const R = (k, s) => { const v = Math.sin((k + s * 57.3) * 127.1) * 43758.5453; return v - Math.floor(v); }, r = Math.hypot(c.x, c.z), rr = Math.min(1, r / b.r), H = b.h * Math.pow(Math.max(0, 1 - Math.pow(rr, 2.5)), 0.56), k = c.seed || 0.5, lean = 0.62 + 0.55 * rr, flat = quat.axis([0, 1, 0], -c.rot);
+  return { R: b.r, sink: (c.size || 0.5) * (0.10 + 0.14 * R(k, 5)) + Math.max(0, (b.rough ?? 1) - 1) * 0.11 * b.h, push: R(k, 6) < 0.72 && rr > 0.3 ? clamp(b.r * Math.pow(Math.max(0, 1 - Math.pow(clamp((c.z01 * H + 0.1) / b.h, 0, 1), 1.786)), 0.4) - 0.14 - 0.30 * (c.size || 0.5) - r, 0, 1.6) : 0, x, z, r, cx: r > 1e-4 ? c.x / r : 1, cz: r > 1e-4 ? c.z / r : 0, z01: c.z01, out: 0.10 + 0.16 * R(k, 3), thick: c.thick, H, q: quat.mul(quat.axis([Math.cos(k * 40), 0, Math.sin(k * 40)], lean * (R(k, 1) > 0.42 ? 0.35 + 1.1 * (R(k, 1) - 0.42) : -0.9 + 1.5 * R(k, 1)) * 1.45), flat), flat, lump, m: 0, w: 0 };
+}
+/** What one step of its CookieTwin does to a shard. */
+export function rideOn(s, t) { if (s.m >= 1) return; const i = clamp(Math.floor(s.r / t.dr), 0, t.N - 1); s.H = t.h[i] * (1 + t.g[i]); s.r += t.vc[i] / 1.35 * 1.5 * s.z01 * (2 - s.z01) * 0.95; const T = lerp(t.T[i], t.Ts[i], 0.38 * s.z01); s.m = Math.max(s.m, smooth(40, 52, T)); s.w = Math.max(s.w, smooth(31, 48, T)); } // w shines long before m lets go: handed over while the lump still stands, it would smear down the wall. Same numbers in sim/tray.js
+export class Shards {
+  /** mat: (the transforms' texture) -> another material to draw them with (the hand has its own). */
+  constructor(max, mat = null) {
     this.max = max; this.xf = new Float32Array(max * 12); this.tex = tex2D(3, max, 'rgba32f', { filter: 'nearest' }); this.list = []; this.geo = new Geo();
-    this.mat = new Material('shards', STUCK, { vert: `uniform sampler2D uXf; void vertex(inout vec3 p,inout vec3 n){ int id=int(aAux.w+0.5); vec4 a=texelFetch(uXf,ivec2(0,id),0),q=texelFetch(uXf,ivec2(1,id),0),h=texelFetch(uXf,ivec2(2,id),0); p=qrot(q,p*a.w)+a.xyz; n=qrot(q,n); vUV=vec2(p.y-(h.x+h.y*dot(p.xz-a.xz,h.zw)),p.y-a.y); }`, defines: { KEEP_LOCAL: true }, noEnv: true, uniforms: { uMelt: 0, uTint: 0.6, uOven: 0, uXf: this.tex } });
+    this.mat = mat ? mat(this.tex) : new Material('shards', STUCK, { vert: RIDE + 'void vertex(inout vec3 p,inout vec3 n){ ride(p,n); }', defines: { KEEP_LOCAL: true }, noEnv: true, uniforms: { uMelt: 0, uTint: 0.6, uOven: 0, uXf: this.tex } });
     this.item = new Item(this.geo.build(), this.mat, { name: 'shards' });
   }
   clear() { this.list = []; this.geo = new Geo(); this.item.mesh.count = 0; }
   /** b: the lump as makeBall made it, standing at (x, z). lump: its number, handed back to step(). */
   add(b, x, z, lump) {
-    const R = (k, s) => { const v = Math.sin((k + s * 57.3) * 127.1) * 43758.5453; return v - Math.floor(v); };
-    for (const c of b.chunks) { if (this.list.length >= this.max) break; const id = this.list.length, r = Math.hypot(c.x, c.z), rr = Math.min(1, r / b.r), H = b.h * Math.pow(Math.max(0, 1 - Math.pow(rr, 2.5)), 0.56), k = c.seed || 0.5, lean = 0.62 + 0.55 * rr, flat = quat.axis([0, 1, 0], -c.rot);
-      this.list.push({ R: b.r, sink: (c.size || 0.5) * (0.10 + 0.14 * R(k, 5)) + Math.max(0, (b.rough ?? 1) - 1) * 0.11 * b.h, push: R(k, 6) < 0.72 && rr > 0.3 ? clamp(b.r * Math.pow(Math.max(0, 1 - Math.pow(clamp((c.z01 * H + 0.1) / b.h, 0, 1), 1.786)), 0.4) - 0.14 - 0.30 * (c.size || 0.5) - r, 0, 1.6) : 0, x, z, r, cx: r > 1e-4 ? c.x / r : 1, cz: r > 1e-4 ? c.z / r : 0, z01: c.z01, out: 0.10 + 0.16 * R(k, 3), thick: c.thick, H, q: quat.mul(quat.axis([Math.cos(k * 40), 0, Math.sin(k * 40)], lean * (R(k, 1) > 0.42 ? 0.35 + 1.1 * (R(k, 1) - 0.42) : -0.9 + 1.5 * R(k, 1)) * 1.45), flat), flat, lump, m: 0, w: 0 }); this.geo.add(shardGeo(c, id)); }
+    for (const c of b.chunks) { if (this.list.length >= this.max) break; const id = this.list.length; this.list.push(shardOf(b, c, x, z, lump)); this.geo.add(shardGeo(c, id)); }
     const m = this.geo.build(); this.item.mesh.free(); this.item.mesh = m; this.write();
   }
   /** One tick. twins: lump number -> CookieTwin. Returns true while anything is still solid. */
   step(twins) {
-    let solid = false; for (const s of this.list) { if (s.m >= 1) continue; const t = twins[s.lump], i = clamp(Math.floor(s.r / t.dr), 0, t.N - 1); s.H = t.h[i] * (1 + t.g[i]); s.r += t.vc[i] / 1.35 * 1.5 * s.z01 * (2 - s.z01) * 0.95; const T = lerp(t.T[i], t.Ts[i], 0.38 * s.z01); s.m = Math.max(s.m, smooth(40, 52, T)); s.w = Math.max(s.w, smooth(31, 48, T)); /* it shines long before it lets go: handed over while the lump still stands, it would smear down the wall. Same numbers in sim/tray.js */ if (s.m < 1) solid = true; }
+    let solid = false; for (const s of this.list) { rideOn(s, twins[s.lump]); if (s.m < 1) solid = true; }
     this.write(); return solid;
   }
   write() {
-    let mx = 0; this.list.forEach((s, i) => { const k = smooth(0.1, 0.9, s.m), y0 = clamp(s.z01 * s.H + s.out, s.thick * 0.42, s.H - s.thick * (0.02 + s.out) * (s.push > 0 ? 0 : 1)), y1 = Math.max(Math.min(s.z01 * s.H + s.thick * 0.5, s.H + s.thick * 0.42), s.thick * 0.75) - s.thick * 0.5; const deep = (1 - k) * s.sink, r = s.r + (1 - k) * s.push - deep * 0.8 * Math.min(1, s.r / Math.max(s.R, 0.1)); this.xf.set([s.x + s.cx * r, lerp(y0, y1, k) - deep * 0.75, s.z + s.cz * r, s.m >= 1 ? 0 : 1 - 0.08 * k, ...quat.slerp(s.q, s.flat, k), s.H - s.push * 2.2, -s.H * 0.9 * Math.pow(Math.min(1, s.r / Math.max(s.R, 0.1)), 1.5) / Math.max(s.R, 0.1) * 1.4, s.cx, s.cz], i * 12); if (s.m < 1) mx = Math.max(mx, s.w); });
+    let mx = 0; this.list.forEach((s, i) => { const k = smooth(0.1, 0.9, s.m), y0 = clamp(s.z01 * s.H + s.out, s.thick * 0.42, s.H - s.thick * (0.02 + s.out) * (s.push > 0 ? 0 : 1)), y1 = Math.max(Math.min(s.z01 * s.H + s.thick * 0.5, s.H + s.thick * 0.42), s.thick * 0.75) - s.thick * 0.5; const deep = (1 - k) * s.sink, r = s.r + (1 - k) * s.push - deep * 0.8 * Math.min(1, s.r / Math.max(s.R, 0.1)); this.xf.set([s.x + s.cx * r, lerp(y0, y1, k) - deep * 0.75, s.z + s.cz * r, s.m >= 1 || s.gone ? 0 : 1 - 0.08 * k, ...quat.slerp(s.q, s.flat, k), s.H - s.push * 2.2, -s.H * 0.9 * Math.pow(Math.min(1, s.r / Math.max(s.R, 0.1)), 1.5) / Math.max(s.R, 0.1) * 1.4, s.cx, s.cz], i * 12); if (s.m < 1) mx = Math.max(mx, s.w); });
     gl.bindTexture(gl.TEXTURE_2D, this.tex.id); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 3, this.max, gl.RGBA, gl.FLOAT, this.xf); gl.bindTexture(gl.TEXTURE_2D, null); this.mat.uniforms.uMelt = mx;
   }
 }
@@ -81,7 +88,7 @@ export class Food {
   /** Take lump i off the paper again, before baking. Returns its description, ready for hold() or add(). The others keep their places. */
   unput(i) { const L = this.lumps.map(({ x, z, mass, seed, axis, squash, flat, rough, chunks, pieces, T }) => ({ x, z, mass, seed, axis, squash, flat, rough, chunks, pieces, T })), out = i >= 0 ? L.splice(i, 1)[0] : null; this.sim.reset(this.dough, this.batch.seed % 9973); this.shards.clear(); this.lumps = []; this.maxH = 0.5; for (const l of L) this.add(l); this._touch(); return out; }
   /** A baked cookie leaves the tray (somebody is holding it) or comes back. Its grease stays on the paper. */
-  gone(i, on = true) { const l = this.lumps[i], o = ((i + 1) & 31) * 4; if (!l || !!l.gone === on) return; l.gone = on; const t = this.sim.lumpTab; if (on) { l._z = t[o + 2]; t[o + 2] = -1000; } else t[o + 2] = l._z; this.dirtyFine = this.dirtyWide = true; }
+  gone(i, on = true) { const l = this.lumps[i], o = ((i + 1) & 31) * 4; if (!l || !!l.gone === on) return; l.gone = on; const t = this.sim.lumpTab; if (on) { l._z = t[o + 2]; t[o + 2] = -1000; } else t[o + 2] = l._z; for (const s of this.shards.list) if (s.lump === i) s.gone = on; this.shards.write(); this.dirtyFine = this.dirtyWide = true; }
   _ball(l) { const b = makeBall(l.x || 0, l.z || 0, l.seed, { mass: l.mass, rough: l.rough ?? this.skin.look.crag }); if (l.chunks) b.chunks = l.chunks; if (l.axis != null) b.axis = l.axis; if (l.squash != null) b.squash = l.squash; if (l.flat) { b.r *= 1 + l.flat; b.h /= (1 + l.flat) * (1 + l.flat); } b.T = l.T ?? this.f.T0; return b; }
 
   /** A second, spare patch of dough simulation. The hand uses it while there are lumps to carry; the turn uses it after that. */
